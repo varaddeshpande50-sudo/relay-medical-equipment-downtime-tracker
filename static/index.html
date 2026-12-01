@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f7fa">
+  <title>Relay · Equipment overview</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23624be3'/%3E%3Cpath d='M7 21h7l4-11 5 20 4-10h6' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/recalls.js" defer></script>
+  <script src="/status.js" defer></script>
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <aside class="rail">
+    <a href="#overview" class="brand" aria-label="Relay overview"><span class="logo" data-icon="pulse"></span>Relay</a>
+    <div class="workspace"><span class="clinic-icon" data-icon="clinic"></span><div><strong>Clinic workspace</strong><small>Clinical engineering</small></div></div>
+    <nav aria-label="Workspace">
+      <a href="#overview"><span data-icon="overview"></span>Overview</a>
+      <a href="#equipment"><span data-icon="device"></span>Equipment</a>
+      <a href="#events"><span data-icon="history"></span>Event log</a>
+      <a href="#recalls"><span data-icon="shield"></span>Recalls</a>
+    </nav>
+    <div class="rail-bottom"><a class="guide-link" href="#guide"><span data-icon="book"></span>Project guide</a>
+      <div class="storage"><span class="live-dot"></span>Local SQLite database</div>
+    </div>
+  </aside>
+  <main>
+    <div class="topline"><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
+    <div id="ticker"></div>
+    <div class="content">
+      <div id="down-alert"></div>
+      <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>
+      <div id="error" role="alert" hidden></div>
+      <section id="view" aria-label="Workspace content">Loading clinic records…</section>
+    </div>
+  </main>
+  <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon-button" id="dismiss" aria-label="Close dialog"><span data-icon="x"></span></button></div>
+    <div id="dialog-content"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

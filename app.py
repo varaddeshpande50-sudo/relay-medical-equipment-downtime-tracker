@@ -1,0 +1,235 @@
+"""Run with python app.py. Python 3.9+ and a browser are all you need."""
+import argparse
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import datetime, time, timedelta
+from pathlib import Path
+from urllib.parse import parse_qs
+from wsgiref.simple_server import make_server
+
+from demo import seed
+from downtime import working_minutes
+from clinic import correct_time, parse_week, read_week, save_week
+import recalls
+
+ROOT = Path(__file__).resolve().parent
+STATIC = {
+    '/': ('index.html', 'text/html'),
+    '/style.css': ('style.css', 'text/css'),
+    '/ui.js': ('ui.js', 'text/javascript'),
+    '/recalls.js': ('recalls.js', 'text/javascript'),
+    '/status.js': ('status.js', 'text/javascript'),
+}
+DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
+POST_ROUTES = ('/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
+               '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
+               '/api/recall-reviews')
+
+
+def connect(path):
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute('PRAGMA foreign_keys = ON')
+    return db
+
+
+def initialize(path, demo=True):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(connect(path)) as db, db:
+        db.executescript((ROOT / 'schema.sql').read_text())
+        db.execute('BEGIN IMMEDIATE')
+        # Databases created before recall matching lack the device identity columns.
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(equipment)')}
+        for column in DEVICE_DETAILS:
+            if column not in columns:
+                db.execute(f"ALTER TABLE equipment ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+            if demo:
+                seed(db, datetime.now())
+            db.execute('INSERT INTO workspace_info(key,value) VALUES(?,?)',
+                       ('initial_records', 'demo' if demo else 'empty'))
+            db.execute('PRAGMA user_version = 1')
+
+
+def dashboard(db, days, now):
+    week = read_week(db)
+    shifts = parse_week(week)
+    corrections = defaultdict(list)
+    for row in db.execute('SELECT * FROM time_corrections ORDER BY id'):
+        corrections[row['fault_id']].append(dict(row))
+    beginning = datetime.combine(now.date() - timedelta(days=days - 1), time.min)
+    devices = [dict(row) for row in db.execute('SELECT * FROM equipment ORDER BY id')]
+    faults = [dict(row) for row in db.execute('SELECT * FROM faults ORDER BY started_at DESC,id DESC')]
+    repairs = db.execute('SELECT * FROM repairs ORDER BY occurred_at,id').fetchall()
+    history = defaultdict(list)
+    for row in repairs:
+        history[row['fault_id']].append(dict(row))
+    intervals = defaultdict(list)
+    open_count = Counter()
+    in_repair = set()
+    events = []
+    for fault in faults:
+        device = fault['equipment_id']
+        updates = history[fault['id']]
+        restored = next((r for r in updates if r['kind'] == 'restored'), None)
+        end = datetime.fromisoformat(restored['occurred_at']) if restored else None
+        intervals[device].append((datetime.fromisoformat(fault['started_at']), end))
+        if not restored:
+            open_count[device] += 1
+            if updates:
+                in_repair.add(device)
+        fault['closed'] = bool(restored)
+        fault['updates'] = updates
+        fault['corrections'] = corrections[fault['id']]
+        events.append(dict(device=device, fault=fault['id'], kind='fault', stamp=fault['started_at'],
+                           note=fault['description'], sequence=0))
+        for r in updates:
+            events.append(dict(device=device, fault=fault['id'], kind=r['kind'], stamp=r['occurred_at'],
+                               note=r['note'], sequence=r['id']))
+    for device in devices:
+        key = device['id']
+        device['minutes'] = working_minutes(intervals[key], beginning, now, shifts)
+        device['open'] = open_count[key]
+        device['status'] = ('In repair' if key in in_repair else 'Out of service') if open_count[key] else 'Available'
+    events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
+    origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
+    country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
+    return dict(equipment=devices, faults=faults, events=events, days=days,
+                initial_records=origin[0] if origin else 'unknown',
+                country=country[0] if country else None,
+                as_of=now.isoformat(timespec='minutes'), beginning=beginning.date().isoformat(),
+                schedule=dict(week=week, days=list(shifts),
+                              start=next((pair[0] for pair in week if pair), None),
+                              end=next((pair[1] for pair in week if pair), None)))
+
+
+def field(data, key, limit):
+    value = data.get(key)
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise ValueError(f'Enter {key.replace("_", " ")} (1–{limit} characters).')
+    return value.strip()
+
+
+def event_time(data):
+    raw = field(data, 'timestamp', 16)
+    try:
+        stamp = datetime.strptime(raw, '%Y-%m-%dT%H:%M')
+    except ValueError:
+        raise ValueError('Enter a date and time to the nearest minute.') from None
+    if stamp > datetime.now():
+        raise ValueError('Event time must be in the past or present.')
+    return stamp.isoformat(timespec='minutes')
+
+
+def record(db, route, data):
+    if not isinstance(data, dict):
+        raise ValueError('Send a JSON object.')
+    db.execute('BEGIN IMMEDIATE')
+    if route == '/api/schedule':
+        save_week(db, data)
+        return
+    if route == '/api/corrections':
+        correct_time(db, data, event_time(data), field(data, 'reason', 500))
+        return
+    if route == '/api/equipment':
+        values = (field(data, 'asset_tag', 30), field(data, 'name', 80), field(data, 'location', 80),
+                  *(recalls.text(data, key, 80) for key in DEVICE_DETAILS))
+        try:
+            db.execute('''INSERT INTO equipment(asset_tag,name,location,manufacturer,model,serial_number)
+                          VALUES(?,?,?,?,?,?)''', values)
+        except sqlite3.IntegrityError:
+            raise ValueError('That asset tag already exists.') from None
+        return
+    handlers = {'/api/settings': recalls.save_country, '/api/equipment/details': recalls.save_details,
+                '/api/notices': recalls.save_notice, '/api/notices/delete': recalls.delete_notice}
+    if route in handlers:
+        handlers[route](db, data)
+        return
+    if route == '/api/recall-reviews':
+        recalls.save_review(db, data, event_time)
+        return
+    stamp = event_time(data)
+    note = field(data, 'note', 500)
+    if route == '/api/faults':
+        device = data.get('equipment_id')
+        if type(device) is not int or not db.execute('SELECT id FROM equipment WHERE id=?', (device,)).fetchone():
+            raise ValueError('Choose an existing device.')
+        db.execute('INSERT INTO faults(equipment_id,started_at,description) VALUES(?,?,?)', (device, stamp, note))
+        return
+    fault_id = data.get('fault_id')
+    if type(fault_id) is not int:
+        raise ValueError('Choose an open fault.')
+    fault = db.execute('SELECT started_at FROM faults WHERE id=?', (fault_id,)).fetchone()
+    if not fault or db.execute("SELECT id FROM repairs WHERE fault_id=? AND kind='restored'", (fault_id,)).fetchone():
+        raise ValueError('This fault is missing or already closed. Refresh and select an open fault.')
+    kind = data.get('kind')
+    if kind not in ('progress', 'restored'):
+        raise ValueError('Choose a repair outcome.')
+    last = db.execute('SELECT MAX(occurred_at) FROM repairs WHERE fault_id=?', (fault_id,)).fetchone()[0]
+    if stamp < (last or fault['started_at']):
+        raise ValueError('The update must be at or after the latest event for this fault.')
+    db.execute('INSERT INTO repairs(fault_id,occurred_at,kind,note) VALUES(?,?,?,?)', (fault_id, stamp, kind, note))
+
+
+def create_app(path, fetch=recalls.fetch_json):
+    cache = recalls.FDACache(fetch)
+
+    def application(env, start_response):
+        route, method = env.get('PATH_INFO'), env.get('REQUEST_METHOD')
+        status = '200 OK'
+        content_type = 'application/json'
+        try:
+            if method == 'GET' and route in STATIC:
+                filename, content_type = STATIC[route]
+                body = (ROOT / 'static' / filename).read_bytes()
+            elif method == 'GET' and route == '/api/dashboard':
+                days = int(parse_qs(env['QUERY_STRING']).get('days', ['30'])[0])
+                if days not in (7, 30, 90):
+                    raise ValueError('Choose a 7, 30 or 90 day period.')
+                with closing(connect(path)) as db:
+                    db.execute('BEGIN')
+                    result = dashboard(db, days, datetime.now())
+                result['recall_summary'] = cache.summary
+                body = json.dumps(result).encode()
+            elif method == 'GET' and route == '/api/recalls':
+                fresh = parse_qs(env.get('QUERY_STRING', '')).get('refresh') == ['1']
+                with closing(connect(path)) as db:
+                    result = recalls.recall_report(db, cache, fresh)
+                body = json.dumps(result).encode()
+            elif method == 'POST' and route in POST_ROUTES:
+                if env.get('CONTENT_TYPE', '').split(';')[0] != 'application/json':
+                    raise ValueError('Use application/json.')
+                length = int(env.get('CONTENT_LENGTH') or 0)
+                if not 0 < length <= 131072:
+                    raise ValueError('Request is empty or too large.')
+                data = json.loads(env['wsgi.input'].read(length))
+                with closing(connect(path)) as db, db:
+                    record(db, route, data)
+                status, body = '201 Created', b'{"saved":true}'
+            else:
+                status, body = '404 Not Found', b'{"error":"Page not found."}'
+        except (ValueError, UnicodeError) as exc:
+            status, body = '400 Bad Request', json.dumps({'error': str(exc)}).encode()
+        except sqlite3.OperationalError:
+            status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
+        start_response(status, [('Content-Type', content_type + '; charset=utf-8'),
+                                ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+        return [body]
+    return application
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Relay equipment downtime tracker')
+    parser.add_argument('--db', type=Path, default=ROOT / 'data' / 'clinic.sqlite3')
+    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--empty', action='store_true', help='Skip demo records when creating a database')
+    args = parser.parse_args()
+    initialize(args.db, demo=not args.empty)
+    with make_server('127.0.0.1', args.port, create_app(args.db)) as server:
+        print(f'Open http://127.0.0.1:{server.server_port}  (Ctrl+C to stop)', flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

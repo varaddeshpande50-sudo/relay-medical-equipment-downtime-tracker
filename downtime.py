@@ -1,0 +1,43 @@
+"""Count lost minutes on the clinic's weekly working calendar."""
+from datetime import datetime, time, timedelta
+
+WORKDAYS = {0, 1, 2, 3, 4}  # Monday is 0 in Python.
+OPEN = time(9)
+CLOSE = time(17)
+DEFAULT_SHIFTS = {day: (OPEN, CLOSE) for day in WORKDAYS}
+
+
+def merged_intervals(reports, beginning, as_of):
+    """Clip to [beginning, as_of), then unite overlapping device reports."""
+    intervals = []
+    for start, end in reports:
+        start = max(start, beginning)
+        end = min(end or as_of, as_of)
+        if start < end:
+            intervals.append((start, end))
+
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            previous_start, previous_end = merged[-1]
+            merged[-1] = previous_start, max(previous_end, end)
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def working_minutes(reports, beginning, as_of, shifts=None):
+    if shifts is None:
+        shifts = DEFAULT_SHIFTS
+    seconds = 0
+    for start, end in merged_intervals(reports, beginning, as_of):
+        day = start.date()
+        while day <= end.date():
+            if day.weekday() in shifts:
+                opening, closing = shifts[day.weekday()]
+                left = max(start, datetime.combine(day, opening))
+                right = min(end, datetime.combine(day, closing))
+                if right > left:
+                    seconds += (right - left).total_seconds()
+            day += timedelta(days=1)
+    return int(seconds // 60)
