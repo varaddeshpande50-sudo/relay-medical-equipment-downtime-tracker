@@ -1,4 +1,4 @@
-"""Run with python app.py. Python 3.9+ and a browser are all you need."""
+"""Run with python app.py. Python 3.12 or 3.13 and a browser are all you need."""
 import argparse
 import json
 import sqlite3

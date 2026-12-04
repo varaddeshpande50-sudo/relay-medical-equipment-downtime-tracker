@@ -1,24 +1,28 @@
 # Relay · Medical equipment downtime tracker
 
-Relay is a small, local-first Python and SQLite web app for hospital and clinic equipment. Staff report broken devices and mark them fixed. Relay turns those reports into working hours lost, alerts everyone when a device is down, and checks each device against US FDA recalls and Indian (CDSCO) safety notices.
+[![Relay tests](https://github.com/varaddeshpande50-sudo/relay-medical-equipment-downtime-tracker/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/varaddeshpande50-sudo/relay-medical-equipment-downtime-tracker/actions/workflows/tests.yml)
 
-Two reports on one monitor from 09:00–12:00 and 11:00–14:00 cover **five lost working hours**.
+Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. It also tracks potential recall matches for staff to review.
 
-![Relay overview with the live status bar, an alert for two down devices, a recall warning and the device status board](docs/overview.png)
+## 33-second demo
 
-*Screenshot uses the fictional demo devices that Relay creates on first launch.*
+![Relay demo: report a monitor fault, mark repairs complete, and verify five working hours lost across two overlapping reports](docs/relay-demo.gif)
 
-## Start the app
+*Fictional equipment and events. [View a static overview](docs/overview.png) instead.*
 
-1. Extract the project if you downloaded the ZIP. Open a terminal in the folder containing `app.py`.
-2. With Python 3.9 or newer installed, run the command below. On Windows, `py app.py` also works with the Python launcher. On macOS or Linux, use `python3` if that is your interpreter's name.
-3. Open the local address printed in the terminal. Keep that terminal running while using Relay. Press Ctrl+C to stop it.
+**Why the calculation matters:** two reports on one monitor, 09:00–12:00 and 11:00–14:00, mean **five working hours lost, not six**. Relay counts the shared hour once, and the monitor stays unavailable until both reports are closed.
+
+## Run locally
+
+In the project folder, run this with **Python 3.12 or 3.13**. No packages to install.
 
 ```sh
 python app.py
 ```
 
-The default address is [http://127.0.0.1:8765](http://127.0.0.1:8765). Python supplies the web server, SQLite driver, and test runner. The browser loads all its files from your computer.
+Open [http://127.0.0.1:8765](http://127.0.0.1:8765). On Windows, try `py app.py` if `python` isn't recognised. Keep the terminal open while using the app and press Ctrl+C to stop it.
+
+Relay is a **local portfolio demo**, not a production clinical system. It has no user accounts. Use fictional data and don't expose the server to the internet.
 
 ## Try it in five minutes
 
