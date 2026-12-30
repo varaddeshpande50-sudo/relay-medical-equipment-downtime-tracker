@@ -132,7 +132,7 @@ function serviceForm(d, action){
 
 function showLabel(d){
   const code = d.label_code;
-  const src = '/api/label.svg?code='+code;
+  const src = branchPath()+'/api/label.svg?code='+code;
   modal('Equipment QR label', `<div class="details">
     <div class="qr-label"><strong>Relay · ${esc(d.asset_tag)}</strong>
       <small>${data.secure_url?'Secure phone access':data.mobile_url?'Phone · Same Wi-Fi':'Local computer'}</small>
@@ -160,7 +160,12 @@ function showLabel(d){
 
 function findLabel(input){
   // Look up the identifier locally. Never navigate to a URL supplied by a scanner.
-  const prefix=data.secure_url?data.secure_url+'/#asset/':'';
+  const prefix=data.secure_url?data.secure_url+(branchPath()?branchPath()+'/#a/':'/#asset/'):'';
+  if(branchPath()&&/^http:\/\/127\.0\.0\.1:\d+\//.test(input)){
+    const local=new URL(input);
+    if(local.pathname!==branchPath()+'/'||!local.hash.startsWith('#a/'))return;
+    input=local.hash.slice(3);
+  }
   if(prefix&&input.startsWith(prefix))input=input.slice(prefix.length);
   const code = input.trim().replace(/^http:\/\/(?:127\.0\.0\.1:\d+\/#asset|[0-9.]+:\d+\/d)\//i,'').replace(/[ -]/g,'').toLowerCase();
   return [...data.equipment,...data.retired].find(d=>d.label_code===code);

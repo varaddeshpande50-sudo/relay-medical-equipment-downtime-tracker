@@ -22,6 +22,8 @@
   <script src="/tasks.js" defer></script>
   <script src="/planning.js" defer></script>
   <script src="/navigation.js" defer></script>
+  <link rel="stylesheet" href="/hospital.css">
+  <script src="/hospital.js" defer></script>
   <script src="/ui.js" defer></script>
 </head>
 <body class="locked">
@@ -33,6 +35,7 @@
     <a href="#overview" class="brand" aria-label="Relay overview"><span class="logo" data-icon="pulse"></span>Relay</a>
     <button class="workspace" id="account" aria-label="Account"><span class="clinic-icon" data-icon="clinic"></span>
       <span>Account <small id="identity"></small></span></button>
+    <button id="hospital-switch" data-hospital="hospital" title="Hospital workspace">Hospital</button>
     <nav id="workspace-nav" aria-label="Workspace"></nav>
     <div class="rail-bottom"><a class="guide-link" href="#guide"><span data-icon="book"></span>Project guide</a>
       <div class="storage"><span class="live-dot"></span>Local SQLite database</div>
@@ -52,7 +55,7 @@
       <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>
       <div id="error" role="alert" hidden></div>
       <div id="quick" role="group" aria-label="Quick actions"></div>
-      <section id="view" aria-label="Workspace content">Loading clinic records…</section>
+      <section id="view" aria-label="Workspace content"><div class="loading-cards" aria-label="Loading hospital records"><i></i><i></i><i></i></div></section>
     </div>
   </main>
   <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon-button" id="dismiss" aria-label="Close dialog"><span data-icon="x"></span></button></div>

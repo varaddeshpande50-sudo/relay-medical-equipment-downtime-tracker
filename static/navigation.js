@@ -1,11 +1,11 @@
 'use strict';
 
 const navGroups={
-  Operations:['overview','inbox','tasks','handover','planner','maintenance'],
+  Operations:['overview','inbox','tasks','orders','handover','planner','maintenance'],
   Assets:['equipment','floor','supplies','purchasing','calibration','recalls'],
-  Reports:['insights','costs','events']
+  Reports:['health','insights','costs','budget','events']
 };
-const navIcons={overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
+const navIcons={health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
   maintenance:'clock',equipment:'device',floor:'clinic',supplies:'box',purchasing:'plus',calibration:'check',
   recalls:'shield',insights:'layers',costs:'book',events:'history'};
 function updateInbox(){
@@ -18,6 +18,8 @@ function pinnedPages(){
 }
 function initNav(){
   syncRail();
+  applyAppearance();
+  $('#hospital-switch').textContent=data.hospital.name+' ▾';
   const pins=pinnedPages(), groups=pins.length?{Favourites:pins,...navGroups}:navGroups;
   const nav=$('.rail nav'), scroll=nav.scrollTop;
   nav.innerHTML=Object.entries(groups).map(([group,pages])=>`<details data-group="${group}" ${preference('group-'+group,true)?'open':''}>

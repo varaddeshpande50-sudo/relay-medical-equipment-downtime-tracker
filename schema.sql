@@ -252,3 +252,41 @@ CREATE TRIGGER IF NOT EXISTS release_on_restore AFTER INSERT ON repairs WHEN NEW
 BEGIN
   DELETE FROM holds WHERE fault_id=NEW.fault_id;
 END;
+
+-- Hospital directory and branch-local permissions
+CREATE TABLE IF NOT EXISTS branches (
+    id INTEGER PRIMARY KEY CHECK(id BETWEEN 1 AND 9999),
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
+CREATE TABLE IF NOT EXISTS supervisor (
+    id INTEGER PRIMARY KEY CHECK(id=1), account INTEGER UNIQUE REFERENCES users
+);
+INSERT OR IGNORE INTO supervisor SELECT 1,id FROM users WHERE enabled AND role='Admin' ORDER BY id LIMIT 1;
+CREATE TRIGGER IF NOT EXISTS first_supervisor AFTER INSERT ON users WHEN NEW.role='Admin'
+BEGIN
+    INSERT OR IGNORE INTO supervisor VALUES(1,NEW.id);
+END;
+CREATE TABLE IF NOT EXISTS vendors (account INTEGER PRIMARY KEY REFERENCES users);
+CREATE TABLE IF NOT EXISTS expertise (account INTEGER PRIMARY KEY REFERENCES users, skills TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS work_orders (
+    id INTEGER PRIMARY KEY, fault_id INTEGER NOT NULL REFERENCES faults, scope TEXT NOT NULL,
+    vendor INTEGER REFERENCES vendors, creator INTEGER NOT NULL REFERENCES users,
+    created TEXT NOT NULL DEFAULT(datetime('now','localtime')), state TEXT NOT NULL DEFAULT 'Draft',
+    approved_by INTEGER REFERENCES users, approved_at TEXT, signed_by INTEGER REFERENCES users,
+    signed_at TEXT, completion TEXT, closed_by INTEGER REFERENCES users, closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS work_notes (
+    id INTEGER PRIMARY KEY, work_id INTEGER NOT NULL REFERENCES work_orders,
+    actor INTEGER NOT NULL REFERENCES users, note TEXT NOT NULL, stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS budgets (
+    department TEXT COLLATE NOCASE NOT NULL, year INTEGER NOT NULL, paise INTEGER NOT NULL,
+    PRIMARY KEY(department,year)
+);
+CREATE TABLE IF NOT EXISTS ladder (
+    level INTEGER PRIMARY KEY, hours INTEGER NOT NULL, recipient INTEGER REFERENCES users
+);
+CREATE TABLE IF NOT EXISTS ladder_log (
+    fault_id INTEGER REFERENCES faults, level INTEGER, recipient INTEGER REFERENCES users,
+    stamp TEXT DEFAULT(datetime('now','localtime')), PRIMARY KEY(fault_id,level,recipient)
+);

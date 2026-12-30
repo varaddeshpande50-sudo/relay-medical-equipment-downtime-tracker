@@ -12,7 +12,7 @@ function remember(key,value){
 const command=(key,label,id='')=>`<button type="button" class="secondary small" data-tool="${key}" data-id="${id}">${label}</button>`;
 const pendingReview=f=>f.reviews.find(r=>!r.decision);
 const approveReady=f=>isAdmin()&&(!data.shop.strict||pendingReview(f));
-const downloadFile=(id,title)=>`<a class="link-btn" download href="/api/file?id=${id}">${title}</a>`;
+const downloadFile=(id,title)=>`<a class="link-btn" download href="${branchPath()}/api/file?id=${id}">${title}</a>`;
 const fileField=(name='file',label='Certificate')=>`<label>${label} · max 4 MiB<input name="${name}" type="file" accept="image/png,image/jpeg${name==='photo'?'':',application/pdf'}"></label>`;
 const stockLow=p=>(p.free??p.quantity)<=p.minimum;
 const calibrationDue=d=>d.calibrations[0]?.alert;
@@ -47,12 +47,13 @@ function focusBlock(){
   return `<section class="focus-strip"><div><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
       isAdmin()&&top?.risk.score?`<span>Highest review score · ${esc(top.name)} (${top.risk.score}/100)</span>`:''}</div>
-    <div class="tile-actions">${command('widgets','Customize')}${command('wall','Full screen')}</div></section>`;
+    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${command('wall','Full screen')}</div></section>`;
 }
 function setDashboard(){
   const v=$('#view');
   if(!v.children)return;
   const widgets={};
+  v.classList.toggle('grid-edit',editGrid);
   for(const [key,selector] of Object.entries({metrics:'.metrics',links:'.queue-links',charts:'.insights',board:'.board',analytics:'.analytics',events:'.table-panel'})){
     widgets[key]=v.querySelector(selector);
   }
@@ -63,12 +64,14 @@ function setDashboard(){
     const widget=widgets[key];
     if(!widget)return;
     if(pref.hide.includes(key)&&key!=='focus'&&!(key==='board'&&document.body.classList.contains('wall'))) widget.remove();
-    else v.append(widget);
+    else {gridWidget(widget,key);v.append(widget);}
   });
 }
 function editWidgets(){
   const settings=layout();
-  modal('Customize overview',`<div class="details">${settings.order.map((key,i)=>`<div class="widget-edit">
+  modal('Customize overview',`<div class="details">
+    <div class="tile-actions">${hospitalAction('grid','Drag & resize')+hospitalAction('preferences','Personalise')}</div>
+    ${settings.order.map((key,i)=>`<div class="widget-edit">
     <label><input type="checkbox" data-show="${key}" ${key==='focus'?'checked disabled':settings.hide.includes(key)?'':'checked'}> ${widgetLabels[key]}</label>
     <div><button class="secondary small" aria-label="Move up" data-shift="-1" data-at="${i}">↑</button>
     <button class="secondary small" aria-label="Move down" data-shift="1" data-at="${i}">↓</button></div></div>`).join('')}
@@ -89,8 +92,8 @@ function editWidgets(){
 function insightsPage(){
   const max=Math.max(1,...data.departments.flatMap(g=>g.weekdays));
   const heat=table(['Department','Devices','Mon','Tue','Wed','Thu','Fri','Sat','Sun','Month to date','Prior month','Change'],
-    data.departments.map(g=>`<tr><td>${esc(g.name)}</td><td>${g.count}</td>${g.weekdays.map(n=>
-      `<td class="heat" style="--intensity:${Math.round(n/max*75)}%">${hours(n)}</td>`).join('')}
+    data.departments.map((g,i)=>`<tr><td>${esc(g.name)}</td><td>${g.count}</td>${g.weekdays.map((n,j)=>
+      `<td class="heat" style="--intensity:${Math.round(n/max*75)}%">${hospitalAction('weekday',hours(n),i+'-'+j,'link-btn')}</td>`).join('')}
       <td>${hours(g.current)} h</td><td>${hours(g.previous)} h</td><td>${g.current>g.previous?'+':''}${hours(g.current-g.previous)} h</td></tr>`),'No departments yet.');
   const sorted=data.equipment.slice().sort((a,b)=>b.risk.score-a.risk.score);
   return `<section class="panel work-panel"><h2>Department downtime</h2>
@@ -139,7 +142,7 @@ function profileForm(d){
 function suppliesPage(){
   const {parts,movements}=data.shop;
   return `<section class="panel work-panel"><div class="work-head"><h2>${parts.filter(stockLow).length} parts at or below minimum</h2>
-    ${isAdmin()?command('new-part','Add part'):''}</div><p class="muted"><a class="link-btn" href="#purchasing">Purchasing & forecasts →</a> · Using parts on a repair consumes its reservation first.</p>
+    ${isAdmin()?hospitalAction('parts','Import Excel')+command('new-part','Add part'):''}</div><p class="muted"><a class="link-btn" href="#purchasing">Purchasing & forecasts →</a> · Using parts on a repair consumes its reservation first.</p>
     ${table(['Part code','Description','On hand','Free / held','Minimum','Status',''],parts.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td>
       <td>${p.quantity}</td><td>${p.free} / ${p.reserved}</td><td>${p.minimum}</td><td>${stockLow(p)?badge('Reorder','amber'):badge('In stock','green')}</td>
       <td>${isAdmin()?command('receive','Receive stock',p.id):''}</td></tr>`),'No spare parts registered.')}</section>
@@ -204,7 +207,7 @@ function taskExtras(f){
   const ready=pendingReview(f);
   const attachments=f.photos.map(p=>downloadFile(p.id,'Photo · '+p.stamp)).join(' ');
   const parts=f.parts.map(p=>`<p>${-p.delta} × ${esc(p.sku+' · '+p.name)} · ${esc(p.operator)}</p>`).join('');
-  return repairActions(f)+attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
+  return recommendation(f)+(canWrite()&&!f.closed&&!pendingReview(f)?hospitalAction('new-work','New work order',f.id):'')+repairActions(f)+attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
     ${ready?(isAdmin()?command('approve','Review & approve',f.id)+command('reject','Return',f.id):'Awaiting admin approval'):
     command('move','Move',f.id)+command('issue','Use parts',f.id)+
     (isAdmin()?data.shop.strict?'':command('approve','Restore',f.id):command('sign','Sign off',f.id))}</div>`:'');
@@ -351,7 +354,7 @@ document.addEventListener('click',e=>{
     case 'wall':wallMode();break;
     case 'density': document.body.classList.toggle('dense');remember('dense',document.body.classList.contains('dense'));editWidgets();break;
     case 'widgets':editWidgets();break;
-    case 'widget-reset':remember('widgets-'+account.role,null);render();editWidgets();break;
+    case 'widget-reset':remember('widths',{});remember('widgets-'+account.role,null);render();editWidgets();break;
     case 'new-part':case 'issue':case 'receive':stockForm(b.dataset.tool,id);break;
     case 'calibrate':calibrationForm(d);break;
     case 'manual':workflow('Add device manual',fileField('file','Manual'),'Upload','document',

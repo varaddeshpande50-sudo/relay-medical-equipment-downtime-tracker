@@ -1,5 +1,10 @@
 """Run with python app.py. Python 3.12 or 3.13 and a browser are all you need."""
 import argparse
+import os
+import enterprise
+import imports
+import intelligence
+import hospitals
 import secrets
 import auth
 import operations
@@ -33,6 +38,8 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/hospital.js': ('hospital.js','text/javascript'),
+    '/hospital.css': ('hospital.css','text/css'),
     '/planning.js': ('planning.js','text/javascript'),
     '/navigation.js': ('navigation.js','text/javascript'),
     '/planning.css': ('planning.css','text/css'),
@@ -53,7 +60,11 @@ STATIC = {
     '/status.js': ('status.js', 'text/javascript'),
 }
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
-POST_ROUTES = tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
+HOSPITAL_ROUTES={'/api/branch':'Added hospital','/api/work':'Updated work order',
+                 '/api/budget':'Set department budget','/api/import':'Imported records',
+                 '/api/skills':'Updated technician expertise','/api/ladder':'Set escalation levels',
+                 '/api/ai-settings':'Changed AI settings'}
+POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
                '/api/recall-reviews', '/api/maintenance', '/api/restore', '/api/holidays',
@@ -148,6 +159,7 @@ def dashboard(db, days, now):
             retired.append(device)
     plan = planning.overview(db,devices,shop,now)
     plan['causes'] = planning.breakdown(db,faults,beginning,now,shifts,holidays)
+    intelligence.enrich(db,devices,faults,staff,intervals,plan,now)
     groups = insights.summarize(devices,intervals,beginning,now,shifts,holidays)
     devices = [d for d in devices if not d['retired_at']]
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
@@ -355,7 +367,7 @@ def audit_action(route, data):
     if route == '/api/maintenance':
         return {'save': 'Scheduled service', 'complete': 'Logged service',
                 'cancel': 'Cancelled service'}[data['action']]
-    return AUDIT_ACTIONS[route]
+    return HOSPITAL_ROUTES[route] if route in HOSPITAL_ROUTES else AUDIT_ACTIONS[route]
 
 
 def audit_target(db,route,data):
@@ -377,12 +389,14 @@ def audit_target(db,route,data):
     return ' · '.join(parts)
 
 
-def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None, manager=None, https_host=None):
+def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None, manager=None, https_host=None, _branch=False):
     manager = manager or backups.Backups(path)
     cache = recalls.FDACache(fetch)
 
     def application(env, start_response):
         route, method = env.get('PATH_INFO'), env.get('REQUEST_METHOD')
+        branch=env.get('relay.branch',0)
+        user=env.get('relay.user',{})
         status = '200 OK'
         content_type = 'application/json'
         headers = []
@@ -390,6 +404,27 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             if method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
+            elif method=='GET' and route in ('/api/vendor','/api/activity'):
+                with closing(connect(path)) as db:
+                    if route=='/api/vendor':
+                        body=json.dumps(dict(orders=enterprise.orders(db,user['id']))).encode()
+                    else:
+                        body=json.dumps(dict(feed=enterprise.activity(db))).encode()
+            elif method=='POST' and route=='/api/summary':
+                data=auth.read_json(env)
+                with closing(connect(path)) as db:
+                    if not intelligence.ai_enabled(db):
+                        raise ValueError('Optional summaries are disabled.')
+                    summary=intelligence.aggregate(db,data.get('equipment_id'))
+                if data.get('confirm') is True:
+                    if data.get('preview')!=summary:
+                        raise ValueError('History changed. Preview the new counts first.')
+                    message=intelligence.summarize(summary)
+                    with closing(connect(path)) as db, db:
+                        auth.audit(db,user['id'],'Requested AI summary',data['equipment_id'])
+                    body=json.dumps(dict(summary=message)).encode()
+                else:
+                    body=json.dumps(dict(preview=summary)).encode()
             elif method == 'GET' and route in ('/api/dashboard', '/api/downtime.csv', '/api/maintenance.pdf'):
                 query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
                 days = int(query.get('days', ['30'])[0])
@@ -399,6 +434,15 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        result['hospital']=dict(id=branch,name=env.get('relay.name','Primary hospital'),
+                            orders=enterprise.orders(db),vendors=enterprise.vendors(db),
+                            feed=enterprise.activity(db),ai=intelligence.ai_enabled(db),
+                            equipped=bool(os.getenv('OPENAI_API_KEY')),
+                            ladder=[dict(r) for r in db.execute('SELECT * FROM ladder ORDER BY level')],
+                            budget=enterprise.budgets(db,datetime.now().date()))
+                        if user.get('central'):
+                            with closing(connect(env.get('relay.primary',path))) as root:
+                                result['hospital']['directory']=hospitals.directory(root)
                         result['plan']['alerts']=[dict(row) for row in db.execute(
                             'SELECT * FROM alerts WHERE recipient=? ORDER BY id DESC',(env['relay.user']['id'],))]
                 if route == '/api/downtime.csv':
@@ -460,6 +504,8 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         f"http://127.0.0.1:{int(env['SERVER_PORT'])}/#asset/{code}")
                 if https_host:
                     link=f'https://{https_host}/#asset/{code}'
+                if branch:
+                    link=link.replace('/#asset/',f'/b{branch}/#a/')
                 body = qr_svg(link)
                 content_type = 'image/svg+xml'
             elif method == 'GET' and route == '/api/recalls':
@@ -475,7 +521,26 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     result['file'] = manager.make()
                 with closing(connect(path)) as db, db:
                     db.execute('BEGIN IMMEDIATE')
-                    if route == '/api/backups':
+                    if route in HOSPITAL_ROUTES:
+                        if route=='/api/branch':
+                            hospitals.register(db,user,data,path,initialize,connect)
+                        elif route=='/api/import':
+                            result=imports.load(db,data,user)
+                            if not data['commit']:
+                                result['preview']=True
+                        elif route=='/api/work':
+                            enterprise.work(db,data,user)
+                        else:
+                            handler={'/api/budget':enterprise.save_budget,'/api/skills':intelligence.save_skills,
+                                     '/api/ladder':intelligence.save_ladder,'/api/ai-settings':intelligence.set_ai}
+                            handler[route](db,data)
+                        if route=='/api/work':
+                            target=f"WO-{data['id']:05} · {data['action']}"
+                        elif route=='/api/import':
+                            target=f"{result['count']} {data['kind']}"
+                        else:
+                            target=audit_target(db,route,data)
+                    elif route == '/api/backups':
                         target = result['file']
                     elif route=='/api/team':
                         uid = auth.edit_user(db, data, actor)
@@ -504,9 +569,9 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         else:
                             record(db, route, data, env['relay.user'])
                             target = audit_target(db,route,data)
-                    if not result.get('duplicate'):
+                    if not result.get('duplicate') and not result.get('preview'):
                         auth.audit(db, actor, audit_action(route, data), target)
-                if route in ('/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
+                if route in ('/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None
                 status, body = '201 Created', json.dumps(result).encode()
             else:
@@ -523,7 +588,12 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
         start_response(status, headers)
         return [body]
-    return auth.protect(application,path,connect,setup_code,https_host)
+    protected=auth.protect(application,path,connect,setup_code,https_host)
+    if _branch:
+        return protected
+    def make_branch(child,snapshots):
+        return create_app(child,fetch,manager=snapshots,https_host=https_host,_branch=True)
+    return hospitals.mount(protected,path,connect,initialize,make_branch,manager)
 
 
 if __name__ == '__main__':

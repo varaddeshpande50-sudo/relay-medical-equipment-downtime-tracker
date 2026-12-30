@@ -29,6 +29,8 @@ Open [http://localhost:8765](http://localhost:8765). On Windows, use `py` for bo
 
 | Role | Access |
 | --- | --- |
+| Super Admin | Admin access across all hospitals, branch setup and switching |
+| Vendor | View released work orders assigned to that vendor, post updates and sign completion |
 | Viewer | Read the dashboard, equipment history and recalls, download reports and request a phone PIN |
 | Technician | Viewer access plus technician assignment, repair costs, vendor and coverage edits, equipment edits, fault priority and repairs, service plans, time corrections, notices and recall reviews |
 | Admin | Technician access plus backup previews, manual snapshots, escalation settings, user management, the activity log, retirement, clinic hours, holidays, recall region and notice deletion |
@@ -67,6 +69,49 @@ Choose **Maintenance → Maintenance PDF** for the active fleet or **Equipment �
 4. Scan with the phone's camera, open the link and enter the eight-digit PIN from the QR label dialog. The read-only page shows that device's status, next service, faults, repair updates and service history.
 
 The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 by default. Use `--mobile-port` to select another port. A change of Wi-Fi address or port requires new labels. The PIN is valid once for that device for five minutes. A replacement PIN or signing out invalidates it. Stop the server to end phone access, then run `python app.py` to return to desktop-only mode. Never forward these ports to the internet.
+
+## Hospital workspace
+
+### Branches and access
+
+The existing clinic stays in the primary database. The first enabled admin by account ID becomes the **Super Admin** on upgrade. New installations use the first administrator. This protected account can open all branches and administer the local team in each one.
+
+1. From the primary workspace select the hospital name in the sidebar, then **Add hospital**. Open the new branch and add its users through **Account → Manage users**. Give them the exact branch URL shown in the switcher.
+2. Each branch starts empty and has its own user list, equipment, records, audit history, preferences, recall settings and backup identity. A branch login works only on its own URL. Use separate browser profiles for concurrent logins. A Super Admin signs in at the primary URL before switching hospitals.
+3. Branch files live beside the primary database in a directory named after that file with a `.branches` suffix. For the default database, the first branch is `data/clinic.sqlite3.branches/b1.sqlite3`. Keep the primary file and directory together. Each backup covers one hospital. Take snapshots for every branch and the primary database. Restore the primary and each branch to matching new paths before starting the restored installation. Retain branch numbers and directory naming. Avoid opening individual branch files as standalone primary databases.
+4. Use the signed-in HTTPS interface for branch QR labels on phones. The optional PIN-only phone viewer serves the primary hospital only.
+
+### Work orders and vendors
+
+- Add an external **Vendor** account in the intended hospital. Vendors use the same login page and see a dedicated portal. Use a separate account for each vendor. Access requires a connection to the Relay server. Relay does not publish a public portal or send invitations.
+- From an open repair choose **New work order**. Write a scope suitable for sharing. An admin approves the numbered draft before the assigned vendor can see the device name, asset tag, scope and shared updates. Never include patient details. Staff can also issue internal work orders.
+- A technician on an internal job, or the assigned vendor on an external job, signs a completion summary. An admin reviews and closes it. User names and timestamps record in-app acknowledgement. These are account-based signatures. Use **Print** for a paper or PDF copy. Repair sign-off and equipment restoration remain independent.
+- Disable vendor accounts in **Manage users** to revoke access. Vendor accounts cannot be converted to staff accounts.
+
+### Fleet health and automation
+
+- **Fleet health** shows a 0–100 planning indicator with deductions for recent outages, current downtime, late service and overdue calibration. The recurrence estimate adds the median of the last six or fewer completed uptime intervals to the last restoration. At least three distinct outages are required. Overlapping reports are merged. Open outages suppress the estimate. These historical heuristics may be inaccurate, especially for incomplete records. Follow local maintenance procedures for all decisions.
+- Select a device for a local summary with report counts, frequent causes, the last update and service history. Local analysis needs no API key.
+- Set technician skills in **Fleet health** using comma-separated words or phrases. Suggestions favour lighter workloads and matching expertise. Review and confirm the proposed assignment before it takes effect.
+- The running server checks critical deadlines about once a minute. Level 1 alerts the owner or, if unassigned, active admins. Under **Fleet health → Escalation rules**, configure two increasing delays after the deadline and select the responsible admins. Each level sends one in-app reminder per report and recipient. The existing SMTP option is independent.
+
+### Optional OpenAI summaries
+
+Set `OPENAI_API_KEY` in the server environment, restart Relay, and enable summaries in **Fleet health → OpenAI** for each approved hospital. The optional `RELAY_OPENAI_MODEL` variable overrides the default `gpt-4.1-mini`. Keep credentials out of the repository. To disable the integration, turn it off in the same panel or remove the key and restart.
+
+A staff member must preview and explicitly send counts before each request. Relay sends report, update, restoration and critical counts plus a fixed set of cause categories to the OpenAI Responses API with `store` set to false. It excludes notes, custom cause labels, identifiers, names, dates and attachments. External processing and API charges may apply. Check your organisation's data policies before enabling it. Verify generated summaries against the local timeline.
+
+### Import and budgets
+
+- In **Equipment** or **Spare parts**, admins can preview values from the first worksheet in an Excel `.xlsx` workbook or a UTF-8 CSV. Use up to 500 data rows and 4 MiB. Store codes as text to preserve leading zeros. Remove formulas before importing.
+- Equipment headers are `asset_tag,name,location`. Part headers are `sku,name,quantity,minimum`. Use whole numbers for stock. Resolve duplicates and invalid rows before confirming. Relay checks every row again on commit and imports the entire batch together.
+- **Budgets** tracks INR repair charges in the current April–March financial year, grouped by current department with location as fallback. Annualised spending uses the average daily rate so far. The estimate can vary widely early in the year. Purchase orders and capital costs are excluded.
+
+### Dashboard controls
+
+- Select **Customize → Drag & resize**. Drag a widget by its labelled handle, choose half or full width, then select **Finish layout**. On narrow screens widgets stack. The existing move buttons work without dragging.
+- **Hospital activity** refreshes about every six seconds while visible. Select a fleet ring segment, a day in the downtime trend or a department heat-map cell for details.
+- Choose **Personalise Relay** under Account for an accent colour, reading size and reduced motion. Light, dark and system appearance remain available in the top bar.
 
 ## Advanced workspace
 

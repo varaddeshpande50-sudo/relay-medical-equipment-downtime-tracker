@@ -29,7 +29,7 @@ function lostTimeChart(){
         const iso = series[Math.round(last*i/3)].date;
         return '<span>'+shortDate(iso)+'</span>';
       }).join('')}</div></div>
-    <div class="chart-foot">${icon('clock')}<span>${schedule()}</span><button class="link-btn" data-action="schedule">Edit hours</button><button class="link-btn" id="holidays">Holidays</button></div>
+    <div class="chart-foot">${icon('clock')}<span>${schedule()}</span>${hospitalAction('day','View reports','','link-btn')}<button class="link-btn" data-action="schedule">Edit hours</button><button class="link-btn" id="holidays">Holidays</button></div>
   </section>`;
 }
 
@@ -47,6 +47,8 @@ function bindTrend(series){
     cursor.querySelector('i').style.top = (100-100*174*point.minutes/(top*60*180))+'%';
   }
   input.oninput = inspect;
+  input.onclick=dayDrill;
+  input.onkeydown=e=>{if(e.key==='Enter')dayDrill();};
   input.onpointermove = event => {
     if (event.pointerType==='mouse' && !event.buttons){
       const rect=input.getBoundingClientRect();
@@ -108,9 +110,9 @@ function overview(){
     <article class="panel status-panel"><div class="panel-head"><h2>Fleet breakdown</h2></div>
     <div class="status-body"><div class="donut-wrap"><div class="donut" style="background:${gradient}">
       <div class="hole"><b>${total}</b><small>devices</small></div></div></div>
-    <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${s}<b>${n}</b></div>`).join('')}</div></div></article></div>
-    <article class="panel table-panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest fault reports and repair updates</p></div>
-      <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>
+    <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${hospitalAction("status",s,s,"link-btn")}<b>${n}</b></div>`).join('')}</div></div></article></div>
+    <article class="panel table-panel"><div class="panel-head"><div><h2>Hospital activity</h2><span id="live-state">Live</span></div>
+      <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div><div id="hospital-feed" aria-live="polite">${feedHTML(data.hospital.feed)}</div></article>
     ${!data.country&&isAdmin()?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
       <div><strong>Turn on recall checks</strong><p>Enable India recall checks for your equipment.</p></div>Set up ${icon('arrow')}</a>`:''}`;
 }

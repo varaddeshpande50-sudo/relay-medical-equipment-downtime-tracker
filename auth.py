@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/branch','/api/budget','/api/skills','/api/ladder','/api/import','/api/ai-settings','/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -51,8 +51,19 @@ def add_user(db, data, first=False):
 
 def edit_user(db, data, actor):
     if data.get('action') == 'add':
+        if data.get('role')=='Vendor':
+            vendor=add_user(db,dict(data,role='Viewer'))
+            db.execute('INSERT INTO vendors VALUES(?)',(vendor,))
+            return vendor
         return add_user(db, data)
     target, role, enabled = data.get('id'), data.get('role'), data.get('enabled')
+    if type(target) is int:
+        if db.execute('SELECT 1 FROM supervisor WHERE account=?',(target,)).fetchone():
+            raise ValueError('The Super Admin account is protected.')
+        if db.execute('SELECT 1 FROM vendors WHERE account=?',(target,)).fetchone():
+            if role!='Vendor':
+                raise ValueError('Vendor access cannot become staff access.')
+            role='Viewer'
     if (data.get('action')!='edit' or type(target) is not int or role not in ROLES
             or type(enabled) is not bool or target==actor):
         raise ValueError('Choose another account and a valid role.')
@@ -125,7 +136,7 @@ def read_json(env):
     if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
         raise ValueError('Use application/json.')
     length = int(env.get('CONTENT_LENGTH') or 0)
-    limit = 5700000 if env.get('PATH_INFO') in ('/api/faults','/api/repairs','/api/calibration','/api/document') else 131072
+    limit = 5700000 if env.get('PATH_INFO') in ('/api/faults','/api/repairs','/api/calibration','/api/document','/api/import') else 131072
     if not 0 < length <= limit:
         raise ValueError('Request is empty or too large.')
     data = json.loads(env['wsgi.input'].read(length))
@@ -175,6 +186,25 @@ def protect(app, path, connect, setup_code, https_host=None):
         try:
             with closing(connect(path)) as db, db:
                 user = session_user(db,token)
+                primary=env.get('relay.primary')
+                central=False
+                proxy=db.execute("SELECT 1 FROM workspace_info WHERE key='branch_proxy'").fetchone()
+                if primary and proxy:
+                    with closing(connect(primary)) as root:
+                        principal=session_user(root,token)
+                        central=bool(principal and principal['role']=='Admin' and root.execute(
+                            'SELECT 1 FROM supervisor WHERE account=?',(principal['id'],)).fetchone())
+                    if central:
+                        user=db.execute('SELECT * FROM users WHERE id=1').fetchone()
+                elif user and not proxy:
+                    central=bool(user['role']=='Admin' and db.execute(
+                        'SELECT 1 FROM supervisor WHERE account=?',(user['id'],)).fetchone())
+                vendor=bool(user and db.execute('SELECT 1 FROM vendors WHERE account=?',(user['id'],)).fetchone())
+                public=public_user(user) if user else None
+                if public:
+                    public['central']=central
+                    if vendor:
+                        public['role']='Vendor'
                 if route=='/api/session' and method=='GET':
                     nonce = None
                     if not user and client:
@@ -186,7 +216,7 @@ def protect(app, path, connect, setup_code, https_host=None):
                         key,nonce = secrets.token_urlsafe(24),secrets.token_urlsafe(24)
                         challenges[key]=(nonce,now+600)
                         cookie('relay_login',key,600)
-                    return reply('200 OK',user=public_user(user) if user else None,
+                    return reply('200 OK',user=public,hospital=env.get('relay.name','Primary hospital'),
                                  setup=not db.execute('SELECT 1 FROM users').fetchone(),
                                  client=client, nonce=nonce)
                 if route=='/api/sign-in' and method=='POST':
@@ -215,6 +245,8 @@ def protect(app, path, connect, setup_code, https_host=None):
                         actor = add_user(db,data,first=True)
                         audit(db,actor,'Created first administrator',email)
                     row = db.execute('SELECT * FROM users WHERE email=? AND enabled=1',(email,)).fetchone()
+                    if row and proxy and row['id']==1:
+                        row=None
                     if sub:
                         if row and row['google_sub'] is None:
                             try:
@@ -235,23 +267,36 @@ def protect(app, path, connect, setup_code, https_host=None):
                     audit(db,row['id'],'Signed in','Google' if sub else 'Password')
                     cookie('relay',raw,SESSION_SECONDS)
                     db.commit()
-                    return reply('200 OK',user=public_user(row))
+                    result=public_user(row)
+                    if db.execute('SELECT 1 FROM vendors WHERE account=?',(row['id'],)).fetchone():
+                        result['role']='Vendor'
+                    return reply('200 OK',user=result)
                 if not user:
                     return reply('401 Unauthorized',error='Sign in to Relay.')
                 if route=='/api/logout' and method=='POST':
+                    if primary and central:
+                        with closing(connect(primary)) as root, root:
+                            root.execute('DELETE FROM sessions WHERE token_hash=?',(token,))
+                            audit(root,principal['id'],'Signed out')
                     db.execute('DELETE FROM sessions WHERE token_hash=?',(token,))
                     audit(db,user['id'],'Signed out')
                     cookie('relay','',0)
                     db.commit()
                     return reply('200 OK',saved=True)
+                if vendor and route not in ('/api/vendor','/api/work'):
+                    return reply('403 Forbidden',error='Vendor access is restricted to assigned work orders.')
+                if route=='/api/branch' and (primary or not central):
+                    return reply('403 Forbidden',error='Use the primary Super Admin workspace.')
                 if (route in ADMIN_ONLY and user['role']!='Admin') or (
-                        method=='POST' and user['role']=='Viewer' and route not in ('/api/mobile-pass','/api/alert')):
+                        method=='POST' and user['role']=='Viewer' and not vendor and route not in ('/api/mobile-pass','/api/alert')):
                     return reply('403 Forbidden',error='Your role cannot perform this action.')
-                env['relay.user'] = public_user(user)
+                env['relay.user'] = public
                 env['relay.session'] = token
                 if route=='/api/team' and method=='GET':
                     return reply('200 OK',users=[dict(r) for r in db.execute(
-                        'SELECT id,email,name,role,enabled,google_sub IS NOT NULL AS linked FROM users ORDER BY name')])
+                        """SELECT id,email,name,CASE WHEN id IN (SELECT account FROM vendors) THEN 'Vendor' ELSE role END AS role,
+                        enabled, google_sub IS NOT NULL AS linked, id IN (SELECT account FROM supervisor) AS protected
+                        FROM users ORDER BY name""")])
                 if route=='/api/audit' and method=='GET':
                     return reply('200 OK',entries=[dict(r) for r in db.execute(
                         'SELECT a.*,u.name,u.email FROM audit a JOIN users u ON u.id=a.actor ORDER BY a.id DESC LIMIT 300')])

@@ -20,6 +20,9 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  health:['Fleet health','Fleet health','Review failure patterns, device history and technician capacity.'],
+  orders:['Work orders','Work orders','Issue work, coordinate vendors and review signed completions.'],
+  budget:['Budgets','Department budgets','Track repair spending and forecasts for the current financial year.'],
   handover:['Handovers','Shift handovers','Pass unfinished repairs to the next technician and confirm receipt.'],
   inbox:['Inbox','Notification centre','Review mentions, assignments and reminders.'],
   purchasing:['Purchasing','Purchasing & forecasts','Compare quotes, approve requests and track deliveries.'],
@@ -51,7 +54,7 @@ function period(){
 }
 function reportControls(){
   return `<div class="report-controls">${period()}
-    <a class="secondary" id="export-csv" href="/api/downtime.csv?days=${days}"
+    <a class="secondary" id="export-csv" href="${branchPath()}/api/downtime.csv?days=${days}"
        title="Download downtime for all equipment">${icon('download')}Export CSV</a></div>`;
 }
 function metric(label,value,caption,glyph,color){
@@ -153,7 +156,7 @@ function observeSections() {
   });
 }
 function render(){
-  const label = data && location.hash.startsWith('#asset/') ? location.hash.slice(7) : null;
+  const label=data?location.hash.match(/^#(?:asset|a)\/(.+)$/)?.[1]??null:null;
   if (label!==null) history.replaceState(null,'','#equipment');
   const name=view(), [tab,title,subtitle]=views[name];
   document.body.dataset.view=name;
@@ -190,18 +193,19 @@ function render(){
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
     name==='insights'?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
-    name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
+    name==='equipment'?period()+(isAdmin()?hospitalAction('equipment','Import Excel'):'')+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
     name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
     showRecalls($('#view'));
     return;
   }
-  const extra={handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
+  const extra={health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
   $('#view').innerHTML=extra[name]?extra[name]():name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?causeReport()+insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview'){
     setDashboard();
     if($('#trend-day'))bindTrend(data.daily);
+    bindBreakdown();
   }
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
@@ -334,7 +338,7 @@ function detail(id){
   modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    ${registerActions(d)}${historyBlock(d)}${reliabilityBlock(d)}
+    ${registerActions(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
     <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
   $('#dialog').dataset.asset=id;
   $('#dialog').classList.add('drawer');
@@ -382,7 +386,7 @@ document.addEventListener('change',e=>{
   if(e.target.id==='period'){
     days=Number(e.target.value);
     // Keep the download aligned with the selector while the dashboard reloads.
-    if($('#export-csv')) $('#export-csv').href=`/api/downtime.csv?days=${days}`;
+    if($('#export-csv')) $('#export-csv').href=`${branchPath()}/api/downtime.csv?days=${days}`;
     refresh();
   }
   if(e.target.id==='filter'){filter=e.target.value;page=0;updateResults();}
@@ -396,7 +400,7 @@ startRelay();
 // Every 30 seconds: refresh device status so the summary stays current for all staff.
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
-  if(!account||document.hidden||!navigator.onLine)return;
-  const busy=$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  if(!account||account.role==='Vendor'||document.hidden||!navigator.onLine)return;
+  const busy=editGrid||$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

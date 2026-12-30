@@ -40,6 +40,8 @@ def summarize(devices, intervals, beginning, now, shifts, holidays):
         group['previous']+=lost(last_month,last_end)
         group['cost']+=amount
         group['count']+=1
+        d['weekdays']=[0]*7
         for day,value in daily.items():
+            d['weekdays'][day.weekday()]+=value
             group['weekdays'][day.weekday()]+=value
     return sorted(groups.values(),key=lambda g:-g['minutes'])

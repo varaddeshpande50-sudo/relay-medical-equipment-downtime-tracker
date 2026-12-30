@@ -10,6 +10,9 @@ import ssl
 import threading
 import sqlite3
 
+import hospitals
+import intelligence
+import backups
 from dispatch import policy, due_at
 
 
@@ -72,18 +75,34 @@ def deliver(db, now, send=send_alert):
 def start(manager, connect):
     stop = threading.Event()
 
+    children={}
+
     def run():
         while not stop.is_set():
             try:
                 with closing(connect(manager.path)) as db:
-                    if db.execute('SELECT 1 FROM users LIMIT 1').fetchone():
-                        try:
-                            manager.make(daily=True)
-                        except (sqlite3.Error, OSError, ValueError):
-                            manager.error = 'Daily backup failed. Check folder permissions and disk space.'
-                        deliver(db, datetime.now())
-            except (sqlite3.Error, OSError, ValueError):
-                print('Relay background job failed. Retrying in one minute.', flush=True)
+                    for row in db.execute('SELECT id FROM branches'):
+                        path=hospitals.database(manager.path,row[0])
+                        if path.is_file() and path not in children:
+                            children[path]=backups.Backups(path,manager.folder.parent)
+            except (sqlite3.Error,OSError,ValueError):
+                print('Could not read branch directory.')
+            for current in [manager,*children.values()]:
+                tick(current)
             stop.wait(60)
+
+    def tick(manager):
+        try:
+            with closing(connect(manager.path)) as db:
+                if db.execute('SELECT 1 FROM users LIMIT 1').fetchone():
+                    try:
+                        manager.make(daily=True)
+                    except (sqlite3.Error, OSError, ValueError):
+                        manager.error = 'Daily backup failed. Check folder permissions and disk space.'
+                    with db:
+                        intelligence.escalate(db,datetime.now())
+                    deliver(db, datetime.now())
+        except (sqlite3.Error, OSError, ValueError):
+            print('Relay background job failed. Retrying in one minute.', flush=True)
     threading.Thread(target=run, name='relay-jobs', daemon=True).start()
     return stop

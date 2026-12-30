@@ -208,7 +208,7 @@ def change(db,route,d,user):
             raise ValueError('Handover already acknowledged or unavailable.')
     elif route=='mention':
         recipient=number(d.get('recipient'))
-        if not db.execute('SELECT 1 FROM users WHERE id=? AND enabled=1',(recipient,)).fetchone():
+        if not db.execute('SELECT 1 FROM users WHERE id=? AND enabled=1 AND id NOT IN (SELECT account FROM vendors)',(recipient,)).fetchone():
             raise ValueError('Choose an active colleague.')
         if fid is not None:
             open_fault(db,fid,True)
@@ -317,7 +317,7 @@ def overview(db,devices,shop,now):
         p['forecast']=demand
         p['reorder']=max(0,demand+p['minimum']-p['free']-p['incoming'])
     return dict(rooms=rows('SELECT * FROM rooms ORDER BY floor,y,x'),holds=holds,purchases=requests,
-                people=rows('SELECT id,name,role FROM users WHERE enabled=1 ORDER BY name'),
+                people=rows('SELECT id,name,role FROM users WHERE enabled=1 AND id NOT IN (SELECT account FROM vendors) ORDER BY name'),
                 slots=rows('''SELECT c.*,u.name AS staff,p.name AS booked_by FROM calendar_slots c
                               LEFT JOIN users u ON u.id=c.technician JOIN users p ON p.id=c.creator
                               WHERE cancelled_by IS NULL ORDER BY start'''),

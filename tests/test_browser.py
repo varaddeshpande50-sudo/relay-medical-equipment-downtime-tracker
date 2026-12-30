@@ -110,10 +110,41 @@ window.addEventListener('load',async()=>{
    find('#workflow [name=title]').value='Test booking';
    find('#workflow').requestSubmit();
    await wait(()=>find('.slot'));
-   for(const page of ['handover','purchasing','inbox','insights']){
+   for(const page of ['handover','purchasing','inbox','budget','health','orders','insights']){
      await go(page);
      check(find('.work-panel'),page);
    }
+   click('[data-hospital=weekday]');
+   check(find('#dialog[open]'),'heat map details');
+   close();
+   await go('orders');
+   click('[data-hospital=new-work]');
+   find('#workflow [name=scope]').value='Browser work order';
+   find('#workflow').requestSubmit();
+   await wait(()=>find('.order-card'));
+   click('[data-hospital=approve]');
+   find('#workflow [type=checkbox]').click();
+   find('#workflow').requestSubmit();
+   await wait(()=>find('.order-card [data-hospital=note]'));
+   await go('overview');
+   click('[data-hospital=status]');
+   check(find('#dialog[open]'),'status filter');
+   close();
+   click('[data-tool=widgets]');
+   click('[data-hospital=grid]');
+   click('[data-widget=metrics] [data-hospital=width]');
+   check(find('[data-widget=metrics]').dataset.width==='half','metric resizing');
+   const transfer=new DataTransfer();
+   find('[data-drag=signals]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer}));
+   find('[data-widget=metrics]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+   check(layout().order.indexOf('signals')<layout().order.indexOf('metrics'),'grid reorder');
+   click('[data-hospital=grid]');
+   click('#hospital-switch');
+   click('[data-hospital=preferences]');
+   find('[name=accent]').value='blue';
+   find('#preferences').requestSubmit();
+   check(document.body.dataset.accent==='blue','accent');
+   check(find('#hospital-feed'),'live feed');
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });
@@ -140,7 +171,7 @@ window.addEventListener('load',async()=>{
     if(!document.querySelector('dialog[open] .mobile-menu [href="#floor"]'))throw Error('Mobile menu');
     document.querySelector('#dismiss').click();
     for(const page of ['overview','tasks','supplies','calibration','insights','equipment',
-                       'handover','purchasing','planner','floor','inbox','recalls']){
+                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
       if(document.documentElement.scrollWidth>width+1)
