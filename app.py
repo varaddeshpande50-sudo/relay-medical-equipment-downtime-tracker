@@ -1,5 +1,8 @@
 """Run with python app.py. Python 3.12 or 3.13 and a browser are all you need."""
 import argparse
+import secrets
+import auth
+import operations
 import csv
 import io
 import json
@@ -23,6 +26,9 @@ ROOT = Path(__file__).resolve().parent
 STATIC = {
     '/': ('index.html', 'text/html'),
     '/style.css': ('style.css', 'text/css'),
+    '/access.js': ('access.js', 'text/javascript'),
+    '/workspace.js': ('workspace.js', 'text/javascript'),
+    '/workspace.css': ('workspace.css', 'text/css'),
     '/dashboard.js': ('dashboard.js', 'text/javascript'),
     '/dashboard.css': ('dashboard.css', 'text/css'),
     '/equipment.js': ('equipment.js', 'text/javascript'),
@@ -33,7 +39,8 @@ STATIC = {
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
 POST_ROUTES = ('/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
-               '/api/recall-reviews', '/api/maintenance')
+               '/api/recall-reviews', '/api/maintenance', '/api/restore', '/api/holidays',
+               '/api/equipment/edit', '/api/retire', '/api/team', '/api/mobile-pass', '/api/priority')
 
 
 def connect(path):
@@ -48,6 +55,7 @@ def initialize(path, demo=True):
     with closing(connect(path)) as db, db:
         db.executescript((ROOT / 'schema.sql').read_text())
         db.execute('BEGIN IMMEDIATE')
+        operations.migrate(db)
         # Databases created before recall matching lack the device identity columns.
         columns = {row['name'] for row in db.execute('PRAGMA table_info(equipment)')}
         for column in DEVICE_DETAILS:
@@ -64,6 +72,8 @@ def initialize(path, demo=True):
 def dashboard(db, days, now):
     week = read_week(db)
     shifts = parse_week(week)
+    closures = [dict(r) for r in db.execute('SELECT * FROM holidays ORDER BY day')]
+    holidays = {datetime.fromisoformat(r['day']).date() for r in closures}
     corrections = defaultdict(list)
     for row in db.execute('SELECT * FROM time_corrections ORDER BY id'):
         corrections[row['fault_id']].append(dict(row))
@@ -94,20 +104,33 @@ def dashboard(db, days, now):
         fault['updates'] = updates
         fault['corrections'] = corrections[fault['id']]
         events.append(dict(device=device, fault=fault['id'], kind='fault', stamp=fault['started_at'],
-                           note=fault['description'], sequence=0))
+                           note=fault['description'], priority=fault['priority'], sequence=0))
         for r in updates:
             events.append(dict(device=device, fault=fault['id'], kind=r['kind'], stamp=r['occurred_at'],
                                note=r['note'], sequence=r['id']))
     daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
+    capacity = working_minutes([(beginning,now)],beginning,now,shifts,holidays=holidays)
+    retired = []
     for device in devices:
         key = device['id']
-        device['minutes'] = working_minutes(intervals[key], beginning, now, shifts, daily)
+        retired_at = device['retired_at']
+        end = min(datetime.fromisoformat(retired_at),now) if retired_at else now
+        device['minutes'] = working_minutes(intervals[key], beginning, end, shifts, None if retired_at else daily, holidays)
+        available = working_minutes([(beginning,end)],beginning,end,shifts,holidays=holidays) if retired_at else capacity
+        device['reliability'] = operations.reliability(intervals[key],beginning,end,shifts,holidays,available,device['minutes'])
         device['open'] = open_count[key]
         device['status'] = ('In repair' if key in in_repair else 'Out of service') if open_count[key] else 'Available'
+        if retired_at:
+            device['status']='Retired'
+            retired.append(device)
+    devices = [d for d in devices if not d['retired_at']]
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
     origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
     country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
-    return dict(equipment=devices, faults=faults, events=events, days=days,
+    counts = Counter(d['status'] for d in devices)
+    return dict(equipment=devices, retired=retired, holidays=closures,
+                counts=dict(available=counts['Available'], down=counts['Out of service'],
+                            repair=counts['In repair'],unavailable=counts['Out of service']+counts['In repair']), faults=faults, events=events, days=days,
                 daily=[dict(date=day.isoformat(), minutes=value) for day, value in daily.items()],
                 initial_records=origin[0] if origin else 'unknown',
                 country=country[0] if country else None,
@@ -128,11 +151,12 @@ def downtime_csv(report):
     output = io.StringIO(newline='')
     writer = csv.writer(output)
     writer.writerow(['Asset tag', 'Equipment', 'Location', 'Status', 'Open faults',
-                     'Minutes lost', 'Hours lost', 'Period start', 'As of'])
+                     'Minutes lost', 'Hours lost', 'Period start', 'As of', 'Availability (%)', 'MTTR (hours)', 'MTBF (hours)', 'Failures'])
     for device in report['equipment']:
         labels = [spreadsheet_text(device[key]) for key in ('asset_tag', 'name', 'location')]
         writer.writerow([*labels, device['status'], device['open'], device['minutes'],
-                         f"{device['minutes'] / 60:.2f}", report['beginning'], report['as_of']])
+                         f"{device['minutes'] / 60:.2f}", report['beginning'], report['as_of'],
+                         *(device['reliability'][k] for k in ('availability','mttr','mtbf','failures'))])
     # Include the UTF-8 signature so Excel recognises non-ASCII device names.
     return output.getvalue().encode('utf-8-sig')
 
@@ -158,7 +182,24 @@ def event_time(data):
 def record(db, route, data):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
-    db.execute('BEGIN IMMEDIATE')
+    if route in ('/api/maintenance','/api/faults','/api/recall-reviews'):
+        operations.active(db,data.get('equipment_id'))
+    if route=='/api/restore':
+        return operations.restore(db,data,event_time(data),field(data,'note',500))
+    if route=='/api/holidays':
+        return operations.change_holiday(db,data,field)
+    if route in ('/api/equipment/edit','/api/retire'):
+        return operations.change_equipment(db,data,field,route=='/api/retire')
+    if route in ('/api/faults','/api/priority'):
+        priority = data.get('priority','Normal')
+        if priority not in operations.PRIORITIES:
+            raise ValueError('Choose Critical, High, Normal or Low.')
+        if route=='/api/priority':
+            fid = data.get('fault_id')
+            if type(fid) is not int or not db.execute('''UPDATE faults SET priority=? WHERE id=? AND NOT EXISTS
+                (SELECT 1 FROM repairs WHERE fault_id=faults.id AND kind='restored')''',(priority,fid)).rowcount:
+                raise ValueError('Choose an open fault.')
+            return
     if route == '/api/maintenance':
         update_service(db, data, datetime.now().date())
         return
@@ -191,7 +232,7 @@ def record(db, route, data):
         device = data.get('equipment_id')
         if type(device) is not int or not db.execute('SELECT id FROM equipment WHERE id=?', (device,)).fetchone():
             raise ValueError('Choose an existing device.')
-        db.execute('INSERT INTO faults(equipment_id,started_at,description) VALUES(?,?,?)', (device, stamp, note))
+        db.execute('INSERT INTO faults(equipment_id,started_at,description,priority) VALUES(?,?,?,?)', (device, stamp, note,priority))
         return
     fault_id = data.get('fault_id')
     if type(fault_id) is not int:
@@ -208,7 +249,46 @@ def record(db, route, data):
     db.execute('INSERT INTO repairs(fault_id,occurred_at,kind,note) VALUES(?,?,?,?)', (fault_id, stamp, kind, note))
 
 
-def create_app(path, fetch=recalls.fetch_json, mobile_url=None):
+AUDIT_ACTIONS = {
+    '/api/equipment': 'Added equipment', '/api/equipment/edit': 'Edited equipment',
+    '/api/equipment/details': 'Updated equipment identification', '/api/retire': 'Retired equipment',
+    '/api/faults': 'Reported fault', '/api/priority': 'Changed priority',
+    '/api/repairs': 'Recorded repair', '/api/restore': 'Restored device',
+    '/api/corrections': 'Corrected event time', '/api/settings': 'Changed recall region',
+    '/api/recall-reviews': 'Reviewed recall', '/api/notices': 'Added notice',
+    '/api/notices/delete': 'Deleted notice', '/api/schedule': 'Changed clinic schedule',
+    '/api/mobile-pass': 'Issued phone PIN',
+}
+
+
+def audit_action(route, data):
+    # The server chooses the action label. Never log passwords, PINs or free-form notes.
+    if route == '/api/team':
+        return 'Added user' if data['action'] == 'add' else 'Edited access'
+    if route == '/api/holidays':
+        return 'Saved holiday' if data['action'] == 'save' else 'Removed holiday'
+    if route == '/api/maintenance':
+        return {'save': 'Scheduled service', 'complete': 'Logged service',
+                'cancel': 'Cancelled service'}[data['action']]
+    return AUDIT_ACTIONS[route]
+
+
+def audit_target(db,route,data):
+    parts = []
+    if route in ('/api/equipment','/api/faults','/api/notices'):
+        parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
+    for key in ('equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
+                'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
+        if key in data:
+            parts.append(f'{key}={data[key]}')
+    if route=='/api/equipment/details':
+        parts.append('Devices '+', '.join(str(item['id']) for item in data['items']))
+    if route=='/api/schedule':
+        parts.append(str(data['week']))
+    return ' · '.join(parts)
+
+
+def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None):
     cache = recalls.FDACache(fetch)
 
     def application(env, start_response):
@@ -267,15 +347,30 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None):
                     result = recalls.recall_report(db, cache, fresh)
                 body = json.dumps(result).encode()
             elif method == 'POST' and route in POST_ROUTES:
-                if env.get('CONTENT_TYPE', '').split(';')[0] != 'application/json':
-                    raise ValueError('Use application/json.')
-                length = int(env.get('CONTENT_LENGTH') or 0)
-                if not 0 < length <= 131072:
-                    raise ValueError('Request is empty or too large.')
-                data = json.loads(env['wsgi.input'].read(length))
+                data = auth.read_json(env)
+                actor = env['relay.user']['id']
+                result = dict(saved=True)
                 with closing(connect(path)) as db, db:
-                    record(db, route, data)
-                status, body = '201 Created', b'{"saved":true}'
+                    db.execute('BEGIN IMMEDIATE')
+                    if route=='/api/team':
+                        uid = auth.edit_user(db, data, actor)
+                        member = db.execute('SELECT email, role, enabled FROM users WHERE id=?', (uid,)).fetchone()
+                        state = 'Active' if member['enabled'] else 'Disabled'
+                        target = f"{member['email']} · {member['role']} · {state}"
+                        if data['action'] == 'edit' and data.get('password'):
+                            target += ' · Password reset'
+                    elif route=='/api/mobile-pass':
+                        if not mobile_url:
+                            raise ValueError('Restart with --mobile for phone access.')
+                        target = data.get('label')
+                        result['pin'] = auth.phone_pass(db,env['relay.session'],target)
+                    else:
+                        record(db, route, data)
+                        target = audit_target(db,route,data)
+                    auth.audit(db, actor, audit_action(route, data), target)
+                if route in ('/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
+                    cache.summary = None
+                status, body = '201 Created', json.dumps(result).encode()
             else:
                 status, body = '404 Not Found', b'{"error":"Page not found."}'
         except (ValueError, UnicodeError) as exc:
@@ -288,7 +383,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None):
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
         start_response(status, headers)
         return [body]
-    return application
+    return auth.protect(application,path,connect,setup_code)
 
 
 if __name__ == '__main__':
@@ -301,10 +396,15 @@ if __name__ == '__main__':
     parser.add_argument('--mobile-port', type=int, default=8766, help='Separate phone viewer port')
     args = parser.parse_args()
     initialize(args.db, demo=not args.empty)
+    setup = None
+    with closing(connect(args.db)) as db:
+        if not db.execute('SELECT 1 FROM users').fetchone():
+            setup = secrets.token_urlsafe(12)
+            print(f'First administrator setup code: {setup}', flush=True)
     try:
         with phone_server(args.db, args.mobile, args.mobile_port) as mobile_url:
-            with make_server('127.0.0.1', args.port, create_app(args.db, mobile_url=mobile_url)) as server:
-                print(f'Open http://127.0.0.1:{server.server_port}  (Ctrl+C to stop)', flush=True)
+            with make_server('127.0.0.1', args.port, create_app(args.db, mobile_url=mobile_url,setup_code=setup)) as server:
+                print(f'Open http://localhost:{server.server_port}  (Ctrl+C to stop)', flush=True)
                 server.serve_forever()
     except KeyboardInterrupt:
         pass

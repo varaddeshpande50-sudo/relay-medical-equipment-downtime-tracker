@@ -29,7 +29,7 @@ function lostTimeChart(){
         const iso = series[Math.round(last*i/3)].date;
         return '<span>'+shortDate(iso)+'</span>';
       }).join('')}</div></div>
-    <div class="chart-foot">${icon('clock')}<span>${schedule()}</span><button class="link-btn" data-action="schedule">Edit hours</button></div>
+    <div class="chart-foot">${icon('clock')}<span>${schedule()}</span><button class="link-btn" data-action="schedule">Edit hours</button><button class="link-btn" id="holidays">Holidays</button></div>
   </section>`;
 }
 
@@ -74,7 +74,7 @@ function serviceQueue(){
 
 function overview(){
   const list=data.equipment, total=list.length;
-  const available=list.filter(d=>!d.open).length, repairing=list.filter(d=>d.status==='In repair').length;
+  const {available,repair:repairing,down}=data.counts;
   const lost=list.reduce((sum,d)=>sum+d.minutes,0);
   const sorted=list.filter(d=>d.minutes>0).sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name)).slice(0,5);
   const percent=total?100*available/total:0, second=total?100*(available+repairing)/total:0;
@@ -82,7 +82,7 @@ function overview(){
   const alerts=recallData?.summary?.attention??data.recall_summary?.attention;
   return `<div class="metrics">
     ${metric('Fleet availability',total?Math.round(percent)+'%':'—',available+' of '+total+' devices available','check','green')}
-    ${metric('Unavailable',total-available,repairing+' in repair · '+(total-available-repairing)+' down','tool','coral')}
+    ${metric('Unavailable',data.counts.unavailable,repairing+' in repair · '+down+' down','tool','coral')}
     ${metric('Service reminders',list.filter(needsService).length,list.filter(d=>d.plan?.days_left<0).length+' overdue','calendar','amber')}
     ${metric('Working hours lost',hours(lost)+'<span class="unit">h</span>',`Last ${data.days} calendar days`,'clock','purple')}
   </div>
@@ -103,24 +103,24 @@ function overview(){
     <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${s}<b>${n}</b></div>`).join('')}</div></div></article></div>
     <article class="panel table-panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest fault reports and repair updates</p></div>
       <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>
-    ${!data.country?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
+    ${!data.country&&isAdmin()?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
       <div><strong>Turn on recall checks</strong><p>Choose a country to check equipment against safety alerts.</p></div>Set up ${icon('arrow')}</a>`:''}`;
 }
 
 function setupTheme(){
-  const toggle=document.createElement('button');
-  toggle.id='dashboard-theme';
-  toggle.className='secondary';
-  toggle.setAttribute('aria-label','Dark dashboard');
-  function apply(dark){
-    document.body.dataset.theme=dark?'dark':'light';
-    toggle.textContent=dark?'Light mode':'Dark mode';
-    toggle.setAttribute('aria-pressed',String(dark));
+  const system=window.matchMedia('(prefers-color-scheme: dark)');
+  const buttons=document.querySelectorAll('[data-mode]');
+  let mode='system';
+  try { mode=localStorage.getItem('relay-theme')||localStorage.getItem('relay-dashboard')||mode; } catch {}
+  function apply(){
+    document.body.dataset.theme=mode==='system'?(system.matches?'dark':'light'):mode;
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
   }
-  apply(localStorage.getItem('relay-dashboard')==='dark');
-  toggle.onclick=()=>{
-    apply(document.body.dataset.theme!=='dark');
-    localStorage.setItem('relay-dashboard',document.body.dataset.theme);
-  };
-  $('.topline-side').prepend(toggle);
+  buttons.forEach(b=>b.onclick=()=>{
+    mode=b.dataset.mode;
+    try { localStorage.setItem('relay-theme',mode); } catch {}
+    apply();
+  });
+  system.addEventListener('change',apply);
+  apply();
 }

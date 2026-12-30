@@ -11,7 +11,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from app import connect, create_app, dashboard, initialize
+from app import connect, dashboard, initialize
+from support import signed_in_app as create_app
 from labels import qr_svg
 from mobile import lan_address, viewer
 
@@ -34,7 +35,7 @@ class Workspace(unittest.TestCase):
         self.path = Path(tmp.name) / 'clinic.sqlite3'
         initialize(self.path)
         self.desktop = create_app(self.path)
-        self.phone = viewer(self.path, '01234567')
+        self.phone = viewer(self.path)
         with closing(connect(self.path)) as db, db:
             self.code = db.execute('SELECT code FROM equipment_labels WHERE equipment_id=1').fetchone()[0]
             db.execute("UPDATE equipment SET name='Monitor <One>' WHERE id=1")
@@ -42,6 +43,9 @@ class Workspace(unittest.TestCase):
             db.execute("INSERT INTO service_history(equipment_id,due_on,completed_on,note) "
                        "VALUES(1,'2024-03-29','2024-04-01','Checked <display> & cable')")
         self.link = '/d/' + self.code
+        from auth import phone_pass, digest
+        with closing(connect(self.path)) as db, db:
+            self.pin = phone_pass(db,digest(self.desktop.token),self.code)
 
     def test_lan_selection(self):
         self.assertEqual(lan_address('192.168.1.11'), '192.168.1.11')
@@ -66,21 +70,22 @@ class Workspace(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers['Cache-Control'], 'no-store')
         self.assertNotIn(b'Monitor', body)
-        self.assertNotIn(b'01234567', body)
-        self.assertEqual(request(self.phone, self.link, {'pin':'00000000'})[0], 403)
-        status, _, body = request(self.phone, self.link, {'pin':'01234567'})
+        self.assertNotIn(self.pin.encode(),body)
+        self.assertEqual(request(self.phone, self.link, {'pin':'wrong'})[0], 403)
+        status, _, body = request(self.phone, self.link, {'pin':self.pin})
         self.assertEqual(status, 200)
         self.assertIn(b'Monitor &lt;One&gt;', body)
         self.assertIn(b'Checked &lt;display&gt; &amp; cable', body)
         self.assertIn(b'Replaced signal board', body)
         self.assertNotIn(b'Other asset', body)
         self.assertNotIn(b'Cycle pressure unstable', body)
-        self.assertEqual(request(self.phone, '/d/000000000000', {'pin':'01234567'})[0], 404)
+        self.assertEqual(request(self.phone, self.link, {'pin':self.pin})[0], 403)
+        self.assertEqual(request(self.phone, '/d/000000000000', {'pin':self.pin})[0], 403)
 
     def test_phone_has_no_desktop_routes(self):
         for route in ['/', '/api/dashboard', '/api/maintenance.pdf', '/api/equipment', '/api/maintenance']:
             self.assertEqual(request(self.phone, route)[0], 404)
-            self.assertEqual(request(self.phone, route, {'pin':'01234567'})[0], 404)
+            self.assertEqual(request(self.phone, route, {'pin':self.pin})[0], 404)
         for _ in range(10):
             self.assertEqual(request(self.phone, self.link, {'pin':'wrong'})[0], 403)
         self.assertEqual(request(self.phone, self.link, {'pin':'wrong'})[0], 429)

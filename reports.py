@@ -34,7 +34,8 @@ def fonts():
 
 def maintenance_pdf(report, device_id=None):
     regular, bold = fonts()
-    devices = [d for d in report['equipment'] if device_id is None or d['id'] == device_id]
+    fleet = report['equipment'] + (report.get('retired',[]) if device_id is not None else [])
+    devices = [d for d in fleet if device_id is None or d['id'] == device_id]
     if device_id is not None and not devices:
         raise ValueError('Unknown equipment ID.')
     devices.sort(key=lambda d: (d['plan']['due_on'] if d['plan'] else '9999-12-31', d['asset_tag']))
@@ -65,7 +66,7 @@ def maintenance_pdf(report, device_id=None):
     def para(text, size=9, strong=False, color=INK, **kwargs):
         style = ParagraphStyle('text', fontName=bold if strong else regular, fontSize=size,
                                leading=size*1.38, textColor=HexColor(color), **kwargs)
-        clean = ''.join(ch for ch in str(text) if ch.isprintable() or ch=='\n')
+        clean = ' '.join(str(text).split())
         return Paragraph(escape(clean).replace('\n','<br/>'), style)
 
     def table(headings, rows, widths):
@@ -105,6 +106,34 @@ def maintenance_pdf(report, device_id=None):
                      para(interval), para(d['services'][0]['completed_on'] if d['services'] else '—')])
     story.append(table(['Equipment','Next date','Status','Interval','Last service'], rows,
                        [.32,.16,.17,.19,.16]) if rows else para('No equipment registered.'))
+    def measure(value, unit):
+        return f'{value:g}{unit}' if value is not None else '—'
+    if devices:
+        rows = []
+        for d in devices:
+            r = d['reliability']
+            rows.append([identity(d), para(measure(r['availability'],'%')), para(r['failures']),
+                         para(measure(r['mttr'],' h')), para(measure(r['mtbf'],' h'))])
+        story.append(para('Equipment reliability', 13, True, spaceBefore=18, spaceAfter=7, keepWithNext=True))
+        story.append(table(['Equipment','Availability','Failures','Avg. repair','MTBF'],rows,[.36,.18,.13,.17,.16]))
+        story.append(para('Working hours only. Overlapping faults count once. MTBF divides uptime by failures. '
+                          'Average repair uses outages opened and closed in this period. A dash means insufficient data.',
+                          8,False,MUTED,spaceBefore=7))
+    if device_id is not None:
+        d = devices[0]
+        story.append(para('Device record',13,True,spaceBefore=18,spaceAfter=7,keepWithNext=True))
+        story.append(para(' · '.join(str(x) for x in (d['status'],d['manufacturer'],d['model'],d['serial_number']) if x)))
+        rows = []
+        for f in report['faults']:
+            if f['equipment_id'] != device_id:
+                continue
+            rows.append([para(f['started_at'].replace('T',' ')),para(f['priority'],9,True),
+                         para('Closed' if f['closed'] else 'Open'),para(f['description'])])
+            for u in f['updates']:
+                rows.append([para(u['occurred_at'].replace('T',' ')),para(''),para(u['kind'].title()),para(u['note'])])
+        if rows:
+            story.append(para('All fault and repair history',11,True,spaceBefore=10,spaceAfter=6,keepWithNext=True))
+            story.append(table(['Local date and time','Priority','Status','Details'],rows,[.24,.13,.16,.47]))
     story.append(para('Completed services in this period', 13, True, spaceBefore=20, spaceAfter=9, keepWithNext=True))
     log = []
     for device, service in completed:

@@ -92,3 +92,40 @@ CREATE TABLE IF NOT EXISTS service_history (
     completed_on TEXT NOT NULL,
     note TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS holidays (
+    day TEXT PRIMARY KEY, name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recall_faults (
+    source_key TEXT NOT NULL, equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+    fault_id INTEGER NOT NULL REFERENCES faults(id),
+    PRIMARY KEY(source_key,equipment_id)
+);
+INSERT OR IGNORE INTO recall_faults SELECT source_key,equipment_id,fault_id FROM recall_reviews
+    WHERE fault_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('Admin','Technician','Viewer')),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    password TEXT,
+    google_sub TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS phone_passes (
+    label TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    pin_hash TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY,
+    actor INTEGER NOT NULL REFERENCES users(id),
+    action TEXT NOT NULL, target TEXT NOT NULL,
+    stamp TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);

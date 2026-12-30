@@ -26,7 +26,7 @@ def merged_intervals(reports, beginning, as_of):
     return merged
 
 
-def working_minutes(reports, beginning, as_of, shifts=None, daily=None):
+def working_minutes(reports, beginning, as_of, shifts=None, daily=None, holidays=()):
     """Optionally add the same merged minutes to fleet totals keyed by calendar date."""
     if shifts is None:
         shifts = DEFAULT_SHIFTS
@@ -34,7 +34,7 @@ def working_minutes(reports, beginning, as_of, shifts=None, daily=None):
     for start, end in merged_intervals(reports, beginning, as_of):
         day = start.date()
         while day <= end.date():
-            if day.weekday() in shifts:
+            if day not in holidays and day.weekday() in shifts:
                 opening, closing = shifts[day.weekday()]
                 left = max(start, datetime.combine(day, opening))
                 right = min(end, datetime.combine(day, closing))

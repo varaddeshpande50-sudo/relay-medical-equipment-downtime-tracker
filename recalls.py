@@ -193,7 +193,7 @@ def entry_from_notice(n):
 def recall_report(db, cache, fresh=False, today=None):
     today = today or date.today()
     country = (db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone() or [None])[0]
-    devices = [dict(r) for r in db.execute('SELECT * FROM equipment ORDER BY name, id')]
+    devices = [dict(r) for r in db.execute('SELECT * FROM equipment WHERE retired_at IS NULL ORDER BY name, id')]
     notices = [dict(r) for r in db.execute('SELECT * FROM recall_notices ORDER BY issued_on DESC, id DESC')]
     reviews = {(r['source_key'], r['equipment_id']): dict(r) for r in db.execute('SELECT * FROM recall_reviews')}
 
@@ -276,7 +276,7 @@ def save_details(db, data):
         if not isinstance(item, dict) or type(item.get('id')) is not int:
             raise ValueError('Choose an existing device.')
         values = [text(item, key, 80) for key in ('manufacturer', 'model', 'serial_number')]
-        if not db.execute('UPDATE equipment SET manufacturer=?,model=?,serial_number=? WHERE id=?',
+        if not db.execute('UPDATE equipment SET manufacturer=?,model=?,serial_number=? WHERE id=? AND retired_at IS NULL',
                           (*values, item['id'])).rowcount:
             raise ValueError('Choose an existing device.')
 
@@ -309,6 +309,7 @@ def delete_notice(db, data):
     notice = data.get('id')
     if type(notice) is not int or not db.execute('DELETE FROM recall_notices WHERE id=?', (notice,)).rowcount:
         raise ValueError('That notice was already removed.')
+    db.execute('DELETE FROM recall_faults WHERE source_key=?', (f'NOTICE:{notice}',))
     db.execute('DELETE FROM recall_reviews WHERE source_key=?', (f'NOTICE:{notice}',))
 
 
@@ -317,21 +318,23 @@ def save_review(db, data, stamp_for):
     if not re.fullmatch(r'(FDA:[A-Z0-9-]+|NOTICE:\d+)', key):
         raise ValueError('Unknown recall.')
     device = data.get('equipment_id')
-    if type(device) is not int or not db.execute('SELECT id FROM equipment WHERE id=?', (device,)).fetchone():
+    if type(device) is not int or not db.execute('SELECT id FROM equipment WHERE id=? AND retired_at IS NULL', (device,)).fetchone():
         raise ValueError('Choose an existing device.')
     decision = data.get('decision')
     if decision not in ('affected', 'not_affected', 'undo'):
         raise ValueError('Choose whether the recall affects this device.')
-    previous = db.execute('SELECT fault_id FROM recall_reviews WHERE source_key=? AND equipment_id=?',
-                          (key, device)).fetchone()
+    previous = db.execute('''SELECT fault_id FROM recall_faults WHERE source_key=? AND equipment_id=?
+        AND NOT EXISTS (SELECT 1 FROM repairs r WHERE r.fault_id=recall_faults.fault_id AND r.kind='restored')''',
+        (key, device)).fetchone()
     if decision == 'undo':
         db.execute('DELETE FROM recall_reviews WHERE source_key=? AND equipment_id=?', (key, device))
         return
     note, title = text(data, 'note', 500), text(data, 'title', 300, True)
     fault_id = previous['fault_id'] if previous else None
     if decision == 'affected' and data.get('out_of_service') is True and fault_id is None:
-        fault_id = db.execute('INSERT INTO faults(equipment_id,started_at,description) VALUES(?,?,?)',
+        fault_id = db.execute("INSERT INTO faults(equipment_id,started_at,description,priority) VALUES(?,?,?,'High')",
                               (device, stamp_for(data), ('Recall: ' + title)[:500])).lastrowid
+        db.execute('INSERT OR REPLACE INTO recall_faults VALUES(?,?,?)',(key,device,fault_id))
     db.execute('''INSERT INTO recall_reviews(source_key,equipment_id,decision,note,title,fault_id,reviewed_at)
                   VALUES(?,?,?,?,?,?,?) ON CONFLICT(source_key,equipment_id) DO UPDATE SET
                   decision=excluded.decision, note=excluded.note, title=excluded.title,

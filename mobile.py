@@ -6,7 +6,7 @@ from html import escape
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 import re
-import secrets
+import auth
 import socket
 from socketserver import ThreadingMixIn
 import sqlite3
@@ -37,21 +37,21 @@ def page(content):
 
 def unlock(message=''):
     return f"""<section><small>Equipment history</small><h1>Open this device</h1>
-    <p>Enter the eight-digit PIN shown in the Relay terminal on your computer.</p>
-    <form method="post"><label>Session PIN<input name="pin" type="password" required
+    <p>Sign in on the computer and choose Get phone PIN on this device’s QR label. Enter that one-time PIN here.</p>
+    <form method="post"><label>One-time PIN<input name="pin" type="password" required
         inputmode="numeric" pattern="[0-9]{{8}}" maxlength="8" autocomplete="off"></label>
     <p role="alert">{message}</p><button>View history</button></form></section>"""
 
 
 def device_history(db, code):
-    device = db.execute('''SELECT e.id, e.name, e.asset_tag, e.location, p.due_on
+    device = db.execute('''SELECT e.id, e.name, e.asset_tag, e.location, e.retired_at, p.due_on
                            FROM equipment_labels l JOIN equipment e ON e.id=l.equipment_id
                            LEFT JOIN service_plans p ON p.equipment_id=e.id WHERE l.code=?''',
                         (code,)).fetchone()
     if not device:
         return None
     key = device['id']
-    faults = db.execute('''SELECT id, started_at, description FROM faults WHERE equipment_id=?
+    faults = db.execute('''SELECT id, started_at, description, priority FROM faults WHERE equipment_id=?
                            ORDER BY started_at DESC,id DESC''', (key,)).fetchall()
     updates = {}
     for row in db.execute('''SELECT r.* FROM repairs r JOIN faults f ON r.fault_id=f.id
@@ -72,8 +72,10 @@ def device_history(db, code):
             <b>{'Restored' if r['kind']=='restored' else 'Repair update'}</b>
             <p>{escape(r['note'])}</p></div>""" for r in repairs)
         articles.append(f"""<article><time>{fault['started_at'].replace('T',' ')}</time>
-            <b>{'Closed' if closed else 'Open'} · {escape(fault['description'])}</b>{entries}</article>""")
+            <b>{'Closed' if closed else 'Open'} · {escape(fault['priority'])} · {escape(fault['description'])}</b>{entries}</article>""")
     status = 'In repair' if repairing else 'Out of service' if opened else 'Available'
+    if device['retired_at']:
+        status = 'Retired'
     due = device['due_on']
     due_text = ('Overdue · ' if due and due < date.today().isoformat() else '') + (due or 'No service scheduled')
     log = ''.join(f"""<article><time>{s['completed_on']}</time>
@@ -85,7 +87,7 @@ def device_history(db, code):
         <h2>Service history</h2>{log or '<p>No completed services.</p>'}"""
 
 
-def viewer(path, pin):
+def viewer(path):
     # A single small budget for this demo server, independent of label codes.
     attempts = deque()
     lock = Lock()
@@ -117,9 +119,15 @@ def viewer(path, pin):
                 attempts.popleft()
             if len(attempts) >= 10:
                 return respond('429 Too Many Requests', unlock('Try again in one minute.'))
-            if not candidate.isascii() or not secrets.compare_digest(candidate, pin):
+            try:
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.row_factory = sqlite3.Row
+                    allowed = auth.redeem(db,match[1],candidate)
+            except sqlite3.Error:
+                return respond('503 Service Unavailable','<p>History is unavailable. Please retry.</p>')
+            if not allowed:
                 attempts.append(now)
-                return respond('403 Forbidden', unlock('Check the PIN in the Relay terminal.'))
+                return respond('403 Forbidden', unlock('Invalid or expired PIN. Get a new one in Relay.'))
         try:
             with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
                 db.row_factory = sqlite3.Row
@@ -148,10 +156,9 @@ def phone_server(path, host, port):
         yield None
         return
     address = lan_address(host)
-    pin = f'{secrets.randbelow(100000000):08d}'
-    with make_server(address, port, viewer(path, pin), server_class=PhoneServer) as server:
+    with make_server(address, port, viewer(path), server_class=PhoneServer) as server:
         url = f'http://{address}:{server.server_port}'
-        print(f'Phone viewer {url} | Session PIN {pin}\n'
+        print(f'Phone viewer {url}\n'
               'Unencrypted HTTP. Use fictional data on a trusted private network only.', flush=True)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

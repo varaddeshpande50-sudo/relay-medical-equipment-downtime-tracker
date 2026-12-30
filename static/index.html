@@ -8,16 +8,24 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23624be3'/%3E%3Cpath d='M7 21h7l4-11 5 20 4-10h6' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <script src="/access.js" defer></script>
+  <script src="/workspace.js" defer></script>
   <script src="/recalls.js" defer></script>
   <script src="/status.js" defer></script>
   <script src="/equipment.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/ui.js" defer></script>
 </head>
-<body>
+<body class="locked">
+  <div id="themes" role="group" aria-label="Appearance">
+    <button data-mode="light">Light</button><button data-mode="dark">Dark</button><button data-mode="system">System</button>
+  </div>
+  <section id="gate">Opening Relay…</section>
   <aside class="rail">
     <a href="#overview" class="brand" aria-label="Relay overview"><span class="logo" data-icon="pulse"></span>Relay</a>
-    <div class="workspace"><span class="clinic-icon" data-icon="clinic"></span><div><strong>Clinic workspace</strong><small>Clinical engineering</small></div></div>
+    <button class="workspace" id="account"><span class="clinic-icon" data-icon="clinic"></span>
+      <span>Account <small id="identity"></small></span></button>
     <nav aria-label="Workspace">
       <a href="#overview"><span data-icon="overview"></span>Overview</a>
       <a href="#equipment"><span data-icon="device"></span>Equipment</a>
@@ -30,8 +38,7 @@
     </div>
   </aside>
   <main>
-    <div class="topline"><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
-    <div id="ticker"></div>
+    <div class="topline"><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="theme-slot"></div><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
     <div class="content">
       <div id="down-alert"></div>
       <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>

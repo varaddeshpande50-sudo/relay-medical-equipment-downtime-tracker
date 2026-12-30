@@ -5,7 +5,7 @@ const serviceOrder = (a,b) => (a.plan?.days_left ?? Infinity) - (b.plan?.days_le
   || a.asset_tag.localeCompare(b.asset_tag);
 
 function pdfButton(device='fleet'){
-  return `<button class="secondary" data-pdf="${device}">${icon('download')}Maintenance PDF</button>`;
+  return `<button class="secondary" data-pdf="${device}">${icon('download')}${device==='fleet'?'Maintenance PDF':'Device PDF'}</button>`;
 }
 
 function pdfDialog(device){
@@ -13,7 +13,7 @@ function pdfDialog(device){
   if (!d && device!=='fleet') return;
   modal('Maintenance report', `<form id="pdf-form" class="form">
     <p><strong>${d?esc(d.name)+' · '+esc(d.asset_tag):'All equipment'}</strong></p>
-    <p>Includes the current service schedule and work completed during the selected period.</p>
+    <p>Includes reliability, current plans and completed services. ${d?'Also includes all fault and repair history.':''}</p>
     <label>Service history<select name="days">${[7,30,90].map(n=>
       `<option value="${n}" ${days===n?'selected':''}>Last ${n} days</option>`).join('')}</select></label>
     <p role="alert" class="error"></p>
@@ -25,7 +25,7 @@ function pdfDialog(device){
     if (d) query.set('device',d.id);
     submit.disabled=true;
     try {
-      const response=await fetch('/api/maintenance.pdf?'+query);
+      const response=await relayFetch('/api/maintenance.pdf?'+query);
       if (!response.ok) throw Error((await response.json()).error);
       const blob=await response.blob();
       if (!form.isConnected || !$('#dialog').open) return;
@@ -139,7 +139,8 @@ function showLabel(d){
       <img src="${src}" alt="QR code for this device’s history">
       <b>${esc(d.name)}</b><code>${code.match(/.{4}/g).join(' ').toUpperCase()}</code></div>
     ${data.mobile_url?`<p><strong>Phone access is on</strong> · ${esc(data.mobile_url)}<br>
-      Scan with your phone’s camera on the same Wi-Fi and enter the PIN shown in the Relay terminal. The phone view is read only.</p>`:
+      Scan with your phone’s camera on the same Wi-Fi. Use a one-time PIN for this device only. The phone view is read only.</p>
+      <button class="secondary" data-phone="${code}">Get phone PIN</button><output aria-live="polite"></output>`:
       `<p><strong>Local label</strong> · Scan on this computer or enter the printed code.</p>
        <details><summary>Use a phone on the same Wi-Fi</summary>
        <p>Restart Relay with <code>python app.py --mobile</code>, keeping any database options. Open this label again to get the phone QR code. Use fictional data on trusted Wi-Fi only. The connection uses HTTP.</p></details>`}
@@ -160,7 +161,7 @@ function showLabel(d){
 function findLabel(input){
   // Look up the identifier locally. Never navigate to a URL supplied by a scanner.
   const code = input.trim().replace(/^http:\/\/(?:127\.0\.0\.1:\d+\/#asset|[0-9.]+:\d+\/d)\//i,'').replace(/[ -]/g,'').toLowerCase();
-  return data.equipment.find(d=>d.label_code===code);
+  return [...data.equipment,...data.retired].find(d=>d.label_code===code);
 }
 
 function scanForm(){

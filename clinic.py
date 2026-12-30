@@ -51,9 +51,10 @@ def correct_time(db, data, stamp, reason):
     repair_id = data.get('repair_id')
     if type(fault_id) is not int or (repair_id is not None and type(repair_id) is not int):
         raise ValueError('Choose a valid event.')
-    fault = db.execute('SELECT started_at FROM faults WHERE id=?', (fault_id,)).fetchone()
+    fault = db.execute('SELECT f.started_at FROM faults f JOIN equipment e ON e.id=f.equipment_id '
+                       'WHERE f.id=? AND e.retired_at IS NULL', (fault_id,)).fetchone()
     if not fault:
-        raise ValueError('Fault not found.')
+        raise ValueError('Choose a fault on an active device.')
     # ID order is entry order. New repair entries must follow previous entries in time.
     updates = db.execute('SELECT id,occurred_at FROM repairs WHERE fault_id=? ORDER BY id',
                          (fault_id,)).fetchall()

@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree
 
-from app import connect, create_app, dashboard, initialize
+from app import connect, dashboard, initialize
+from support import signed_in_app as create_app
 from downtime import working_minutes
 from labels import qr_svg, qr_matrix
 import recalls
@@ -211,6 +212,8 @@ class AppTests(unittest.TestCase):
             response = []
             env = dict(REQUEST_METHOD='GET', PATH_INFO='/api/label.svg', QUERY_STRING='code='+code,
                        SERVER_PORT='9876', HTTP_HOST='example.invalid')
+            self.app(env, lambda status, headers: self.assertEqual(status, '403 Forbidden'))
+            env['HTTP_HOST']='localhost:9876'
             body = b''.join(self.app(env, lambda status, headers: response.append((status, dict(headers)))))
             status, headers = response[0]
             if code == 'unknown':

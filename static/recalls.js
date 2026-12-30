@@ -41,7 +41,7 @@ function notify(message){
 }
 
 async function post(route, payload){
-  const response = await fetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  const response = await relayFetch('/api/' + route, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   const result = await response.json();
   if (!response.ok) throw Error(result.error || 'Could not save.');
   return result;
@@ -51,7 +51,7 @@ async function loadRecalls(fresh = false){
   if (recallLoading && !fresh) return recallLoading;
   recallLoading = (async () => {
     try {
-      const response = await fetch('/api/recalls' + (fresh ? '?refresh=1' : ''));
+      const response = await relayFetch('/api/recalls' + (fresh ? '?refresh=1' : ''));
       if (!response.ok) throw Error();
       recallData = await response.json();
     } catch {
@@ -74,6 +74,7 @@ function updateRecallBadge(){
 }
 
 function regionSwitch(){
+  if(!isAdmin()) return data.country?esc(data.country):'';
   return `<div class="region" role="group" aria-label="Clinic country">${Object.entries(REGIONS).map(([code, r]) =>
     `<button type="button" data-r="country" data-code="${code}" aria-pressed="${data?.country === code}">${r.name}</button>`).join('')}</div>`;
 }
@@ -84,7 +85,7 @@ function showRecalls(container){
     ? 'Find out if a recall or CDSCO alert affects the equipment in your hospital.'
     : data.country === 'US' ? 'Find out if an FDA recall or manufacturer notice affects your equipment.'
     : 'Choose your country to start checking your equipment for recalls.';
-  if (!data.country) { container.innerHTML = chooser(); return; }
+  if (!data.country) { container.innerHTML = isAdmin()?chooser():'<p class="empty">Ask an administrator to select the recall region.</p>'; return; }
   if (!recallData) {
     container.innerHTML = `<div class="panel recall-loading"><span class="spinner"></span><div><h2>Checking your equipment…</h2><p>Comparing ${data.equipment.length} devices with the latest recalls. This takes a few seconds.</p></div></div>`;
     loadRecalls();
@@ -300,6 +301,7 @@ document.addEventListener('click', async e => {
         await afterSave('Marked as not affecting this device');
         break;
       case 'undo':
+        if (!confirm('Change this decision? Existing faults stay open. Reapplying this recall will reuse its open fault.')) return;
         await post('recall-reviews', {source_key:key, equipment_id:device, decision:'undo'});
         await afterSave('Review cleared. Choose again.');
         break;

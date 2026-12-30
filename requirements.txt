@@ -1,2 +1,5 @@
 # Required only for downloadable PDF reports.
 reportlab>=4.3,<5
+
+# Optional Continue with Google
+google-auth[requests]>=2.30,<3

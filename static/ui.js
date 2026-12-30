@@ -28,7 +28,7 @@ const views = {
   guide:['Project guide','Project guide','Follow a report from the browser to the downtime calculation.']
 };
 const types = {fault:['Fault reported','coral'], progress:['Repair update','amber'], restored:['Restored','green']};
-const statusColor = {'Available':'green','In repair':'amber','Out of service':'coral'};
+const statusColor = {'Available':'green','In repair':'amber','Out of service':'coral','Retired':'grey'};
 let data, devices, days=30, search='', filter='All', requestNumber=0, page=0;
 const view = () => Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 const hours = n => Number((n/60).toFixed(2)).toLocaleString();
@@ -51,7 +51,7 @@ function table(headers, rows, empty){
   return rows.length ? `<div class="table-scroll"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty">${empty}</p>`;
 }
 function eventTable(events){
-  return table(['Equipment','Event','Recorded at','Details'],events.map(e=>`<tr><td><button class="asset-button" data-detail="${e.device}">${asset(devices.get(e.device))}</button></td><td>${badge(...types[e.kind])}</td><td class="date">${timestamp(e.stamp)}</td><td class="note">${esc(e.note)}</td></tr>`),'No events match this view.');
+  return table(['Equipment','Event','Recorded at','Details'],events.map(e=>`<tr><td><button class="asset-button" data-detail="${e.device}">${asset(devices.get(e.device))}</button></td><td>${badge(...types[e.kind])} ${e.priority?priorityBadge(e.priority):''}</td><td class="date">${timestamp(e.stamp)}</td><td class="note">${esc(e.note)}</td></tr>`),'No events match this view.');
 }
 const weekdayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 function schedule(){
@@ -75,7 +75,7 @@ function listPage(){
 function updateResults(){
   const matches=d=>[d.name,d.location,d.asset_tag].some(s=>s.toLowerCase().includes(search.trim().toLowerCase()));
   const equipment=view()==='equipment';
-  const all=equipment?data.equipment.filter(d=>matches(d)&&(filter==='All'||d.status===filter)):
+  const all=equipment?(filter==='Retired'?data.retired:data.equipment).filter(d=>matches(d)&&(filter==='All'||d.status===filter)):
     data.events.filter(e=>matches(devices.get(e.device))&&(filter==='All'||types[e.kind][0]===filter));
   const count=all.length;
   page=Math.min(page,Math.max(0,Math.ceil(count/20)-1));
@@ -87,8 +87,8 @@ function guide(){
   return `<div class="guide-sections">
     <article class="panel guide"><h2>Try a repair cycle</h2>
       <ol><li>Open <a href="#equipment">Equipment</a> and add a device with its own asset tag.</li>
-      <li>Choose <strong>Report a problem</strong>. Enter the time the device went out of service. It now appears in red on the status bar and alert.</li>
-      <li>Open the <a href="#events">Event log</a> and choose <strong>Update repair</strong>, or use <strong>Mark fixed</strong> on the alert. A progress update keeps a fault open. A restoration closes that report.</li>
+      <li>Choose <strong>Report a problem</strong>. Enter the time the device went out of service. Set the priority. The device appears in the unavailable summary.</li>
+      <li>Open the <a href="#events">Event log</a> and choose <strong>Update repair</strong>, or use <strong>Mark fixed</strong> on the alert. Update repair applies to one report. Mark fixed lists every open report and asks you to confirm that all are resolved.</li>
       <li>Open the device history. The device becomes available when all its faults are closed.</li></ol></article>
     <article class="panel guide"><h2>Count the shared hour</h2>
       <p>Two people report faults on the same monitor during a Monday shift. Each report lasts three hours. Move the second report to see how much time the monitor loses.</p>
@@ -147,9 +147,7 @@ function render(){
   if (label!==null) history.replaceState(null,'','#equipment');
   const name=view(), [tab,title,subtitle]=views[name];
   document.body.dataset.view=name;
-  $('#dashboard-theme')?.remove();
-  delete document.body.dataset.theme;
-  if(name==='overview') setupTheme();
+
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
   document.querySelectorAll('.rail a[href]').forEach(a=>{
@@ -197,11 +195,11 @@ function render(){
 async function refresh(quiet=false){
   const ticket=++requestNumber;
   try{
-    const response=await fetch(`/api/dashboard?days=${days}`);
+    const response=await relayFetch(`/api/dashboard?days=${days}`);
     if(!response.ok)throw Error('Could not load clinic records.');
     const latest=await response.json();
     if(ticket!==requestNumber)return;
-    data=latest; devices=new Map(data.equipment.map(d=>[d.id,d]));
+    data=latest; devices=new Map([...data.equipment,...data.retired].map(d=>[d.id,d]));
     $('#error').hidden=true;
     if(quiet)renderLiveStatus(); else render();
     if(data.country&&!recallData&&!recallLoading)loadRecalls();
@@ -251,7 +249,8 @@ function faultHistory(fault){
     return `<li><strong>${event}</strong> · ${timestamp(c.old_time)} → ${timestamp(c.new_time)}
       <br>${esc(c.reason)}<br><small>Changed ${timestamp(c.changed_at)}</small></li>`;
   }).join('');
-  return `<article><small>Report #${fault.id} · ${fault.closed?'Closed':'Open'}</small>
+  return `<article><small>Report #${fault.id} · ${fault.closed?'Closed':'Open'}</small> ${priorityBadge(fault.priority)}
+    ${!fault.closed&&canWrite()?`<button class="link-btn" data-priority="${fault.id}">Change priority</button>`:''}
     <h3>${esc(fault.description)}</h3><p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
     ${changes?`<h4>Time corrections</h4><ul>${changes}</ul>`:''}
     ${fault.closed?'':`<button class="link-btn" data-action="repair" data-chosen="${fault.id}">Add repair update ${icon('arrow')}</button>`}</article>`;
@@ -272,13 +271,13 @@ function form(action, chosen){
     }
     const opts=items.map(item=>{
       const d=repair?devices.get(item.equipment_id):item;
-      return `<option value="${item.id}" ${item.id===chosen?'selected':''}>${esc(d.name)} · ${esc(d.asset_tag)}${repair?' · #'+item.id+' '+esc(item.description):''}</option>`;
+      return `<option value="${item.id}" ${item.id===chosen?'selected':''}>${esc(d.name)} · ${esc(d.asset_tag)}${repair?' · '+item.priority+' #'+item.id+' '+esc(item.description):''}</option>`;
     }).join('');
     const now=data.as_of;
     fields=`<label>${repair?'Open fault report':'Equipment'}<select name="${repair?'fault_id':'equipment_id'}">${opts}</select></label>`+
       (repair?'<label>Repair outcome<select name="kind"><option value="progress">In progress</option><option value="restored">Restored to service</option></select></label>':'')+
       `<label>${repair?'Update time':'Out of service since'} (clinic local time)<input type="datetime-local" name="timestamp" value="${now}" required></label>`+
-      noteField(repair?'What was done?':'What is wrong with it?');
+      (repair?'':priorityField())+noteField(repair?'What was done?':'What is wrong with it?');
   }
   modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button></div></form>`);
 }
@@ -286,9 +285,10 @@ function detail(id){
   const d=devices.get(id), faults=data.faults.filter(f=>f.equipment_id===id);
   const identity=[d.manufacturer,d.model].filter(Boolean).join(' ')+(d.serial_number?` · SN ${d.serial_number}`:'');
   const recallHits=recallData?.devices.find(x=>x.id===id)?.matches.filter(m=>!m.review&&m.level!=='type').length||0;
-  modal(d.name,`<div class="details"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
+  modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
+    ${registerActions(d)}${reliabilityBlock(d)}
     <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
 }
 let toastTimer;
@@ -305,8 +305,9 @@ document.addEventListener('submit',async e=>{
   const submit=f.querySelector('[type=submit]'); submit.disabled=true;
   try{
     const route={equipment:'equipment',fault:'faults',repair:'repairs',correction:'corrections',schedule:'schedule'}[action];
-    const response=await fetch(`/api/${route}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const response=await relayFetch(`/api/${route}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const result=await response.json();if(!response.ok)throw Error(result.error);
+    if(action==='equipment') recallData=null;
     $('#dialog').close(); $('#toast').textContent={equipment:'Device added',fault:'Problem reported. Device marked as down.',repair:'Repair update saved',schedule:'Working hours saved',correction:'Time corrected'}[action];
     $('#toast').hidden=false; clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,2600);await refresh();
   }catch(error){f.querySelector('.error').textContent=error.message;}
@@ -338,11 +339,11 @@ document.addEventListener('input',e=>{
   if(e.target.id==='report-start') updateLesson();
 });
 window.addEventListener('hashchange',()=>{search='';filter='All';page=0;revealed.clear();window.scrollTo(0,0);render();});
-refresh();
-// Every 30 seconds: refresh device status so the ticker and alerts stay current for all staff.
+startRelay();
+// Every 30 seconds: refresh device status so the summary stays current for all staff.
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
-  if(document.hidden)return;
+  if(!account||document.hidden)return;
   const busy=$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);
