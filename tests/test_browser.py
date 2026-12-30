@@ -60,22 +60,46 @@ window.addEventListener('load',async()=>{
    await wait(()=>document.querySelector('#outbox').textContent.includes('1'));
    await syncQueue();
    check(data.faults.length===before+1 && !(await myDrafts()).length,'offline sync');
-   const phone=document.createElement('iframe');
-   phone.width=390;phone.height=800;phone.src='/?phone=1#overview';
-   document.body.append(phone);
-   await wait(()=>phone.contentDocument?.querySelector('.focus-strip'));
-   const doc=phone.contentDocument;
-   check(phone.contentWindow.getComputedStyle(doc.querySelector('#mobile-nav')).display!=='none','mobile navigation');
-   check(doc.documentElement.scrollWidth<=400,'phone layout width '+doc.documentElement.scrollWidth);
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });
 </script>"""
 
 
+PHONE = r"""
+<script>
+window.addEventListener('load',async()=>{
+  const send=result=>fetch('/test-result',{method:'POST',body:JSON.stringify(result)});
+  try{
+    const wait=async test=>{
+      for(let i=0;i<240;i++){if(test())return;await new Promise(resolve=>setTimeout(resolve,40));}
+      throw Error('Timeout loading '+test);
+    };
+    await wait(()=>document.querySelector('.focus-strip'));
+    const width=window.innerWidth;
+    if(width>650 || getComputedStyle(document.querySelector('#mobile-nav')).display==='none')
+      throw Error('Mobile navigation at '+width);
+    for(const page of ['overview','tasks','supplies','calibration','insights','equipment']){
+      location.hash='#'+page;
+      await wait(()=>document.body.dataset.view===page);
+      if(document.documentElement.scrollWidth>width+1)
+        throw Error(page+' exceeds '+width+' px, content '+document.documentElement.scrollWidth);
+    }
+    await send({ok:true,width});
+  }catch(e){await send({error:String(e),line:e.stack});}
+});
+</script>"""
+
+
 @unittest.skipUnless(CHROME,'Google Chrome unavailable')
 class Browser(unittest.TestCase):
-    def test_desktop_and_mobile(self):
+    def test_desktop(self):
+        self.check_layout(CHECK,'1360,950')
+
+    def test_phone(self):
+        self.check_layout(PHONE,'390,844')
+
+    def check_layout(self, script, size):
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/'test.sqlite3'
             initialize(path)
@@ -90,7 +114,7 @@ class Browser(unittest.TestCase):
                     start('200 OK',[('Content-Length','0')])
                     return [b'']
                 if env['PATH_INFO']=='/' and not env.get('QUERY_STRING'):
-                    page=b''.join(app(env,lambda *_: None)).replace(b'</body>',CHECK.encode()+b'</body>')
+                    page=b''.join(app(env,lambda *_: None)).replace(b'</body>',script.encode()+b'</body>')
                     start('200 OK',[('Content-Type','text/html; charset=UTF-8'),('Content-Length',str(len(page)))])
                     return [page]
                 return app(env,start)
@@ -98,11 +122,12 @@ class Browser(unittest.TestCase):
             with make_server('127.0.0.1',0,site,server_class=PhoneServer) as server:
                 threading.Thread(target=server.serve_forever,daemon=True).start()
                 proc=subprocess.Popen([CHROME,'--headless','--disable-gpu','--disable-background-networking',
-                    '--no-first-run','--window-size=1360,950','--user-data-dir='+str(Path(root)/'profile'),
+                    '--no-first-run','--window-size='+size,'--user-data-dir='+str(Path(root)/'profile'),
                     'http://127.0.0.1:'+str(server.server_port)+'/'])
                 try:
                     self.assertTrue(done.wait(40),'Browser did not finish')
-                    self.assertEqual(results[0],dict(ok=True))
+                    self.assertTrue(results[0].get('ok'),str(results[0]))
+                    print('Chrome check',size,results[0])
                 finally:
                     proc.terminate()
                     proc.wait(timeout=15)

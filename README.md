@@ -59,7 +59,7 @@ Use the localhost link above. For first setup, enter the terminal code before ch
 
 Choose **Maintenance → Maintenance PDF** for the active fleet or **Equipment → History → Device PDF** for one device. Select 7, 30 or 90 days and choose **Download PDF**. Print the downloaded file as needed. Reports include the service schedule, completed work for that period and reliability figures. Individual device reports also include fault and repair history.
 
-### Scan with a phone
+### Read-only phone viewer
 
 1. Connect the computer and phone to the same trusted private Wi-Fi. Use only fictional data. The optional viewer uses unencrypted HTTP and its PIN does not encrypt traffic.
 2. Stop Relay with Ctrl+C and restart it with `python app.py --mobile`. Keep any existing `--db` option. If automatic address selection fails or chooses the wrong adapter, specify the computer's Wi-Fi IPv4 address, for example `python app.py --mobile 192.168.1.23`.
@@ -67,6 +67,55 @@ Choose **Maintenance → Maintenance PDF** for the active fleet or **Equipment �
 4. Scan with the phone's camera, open the link and enter the eight-digit PIN from the QR label dialog. The read-only page shows that device's status, next service, faults, repair updates and service history.
 
 The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 by default. Use `--mobile-port` to select another port. A change of Wi-Fi address or port requires new labels. The PIN is valid once for that device for five minutes. A replacement PIN or signing out invalidates it. Stop the server to end phone access, then run `python app.py` to return to desktop-only mode. Never forward these ports to the internet.
+
+## Advanced workspace
+
+### Overview and navigation
+
+- **Admin** opens with department trends and the highest equipment review score. **Technician** sees assigned work and urgent deadlines. **Viewer** sees the live device board first.
+- Choose **Customize** to move sections, hide cards, switch between compact and spacious layouts or restore the default. Preferences and task filters are stored per account and workspace in this browser.
+- **Full screen** isolates the status board. Press Escape or use **Exit full screen** to return. Use a viewer account on a shared display.
+- Collapse the desktop sidebar with the menu button. On phones, **More** opens all pages. Search by device name, tag, model, serial number, department, vendor, part or report. Use Ctrl+K or / for search, T for tasks and N for a new fault outside input fields.
+
+### Repair review and task board
+
+Team approval is the default for both new and upgraded workspaces. Add a technician through **Account → Manage users** before trying a repair. Existing closed reports stay closed.
+
+1. Choose **Tasks → Board**, **List** or **Split view**. Drag a report between New, In progress and Waiting for parts, or select **Move** on a phone. **Bulk assign** updates up to 200 reports together. A stale selection cancels the whole batch.
+2. Open the report. Record progress, photos, costs and any parts used. The assigned technician can select **Sign off** to confirm completion, local checks and documentation, then record a summary. This is an account-attributed checklist, not a certified digital signature.
+3. The device stays unavailable during Review. The admin can return the work with a reason or approve the signed report. **Mark fixed** lists all open reports and restores them together only after all are ready. Closing one report leaves other open reports unchanged. Submitted and returned checklists remain visible in device history.
+4. For a single-user demonstration only, an administrator can choose **Tasks → Approval policy → Solo demo** to allow direct admin restoration. This setting is logged. Return to team mode to require sign-off again.
+
+### Spare parts, documents and calibration
+
+Admins create spare parts with a unique code, initial stock and reorder threshold. **Receive stock** adds supplies. Use **Use parts** on an open task to deduct available quantities. The overview and store highlight balances at or below the threshold. The stock history shows the most recent 100 movements. Part quantities and invoiced costs are tracked separately.
+
+Open **Calibration** to enter a due date, reminder interval, optional completion date and certificate. Each entry supersedes the previous due date while preserving the history. Due and expired records appear on the overview. Calendar reminders do not themselves clear a fault or remove a device from use.
+
+In device history, **Edit profile** stores department, purchase date, purchase price, replacement estimate and troubleshooting notes. **Upload manual** adds a document. Manuals and certificates accept PDF, JPEG or PNG up to 4 MiB. Photos accept JPEG and PNG. Signed-in users can download files. Uploads are stored with the SQLite records and included in backups. They are not malware-scanned. Use trusted fictional files only, without patient data.
+
+### Insights and replacement comparisons
+
+The heatmap groups active devices by current department, falling back to location. Cells show total scheduled hours lost by weekday in the selected window. Month-to-date totals compare with the equivalent elapsed part of the previous month, capped at its end. Counts include active devices only.
+
+The review score ranges from 0 to 100. Two or more distinct outages earn 10 points per outage up to 40. An increase in working downtime over the preceding equal duration adds 30. Each ₹1,000 of repair costs in this window, rounded up, adds one point up to 30. The overview highlights scores of 40 or above. These are adjustable planning assumptions in `insights.py`, not clinical predictions or equipment safety ratings.
+
+Select **Compare** for age, lifetime repair costs, service visits, purchase price and estimated replacement cost. Enter a repair quote to compare upfront spending. The calculation excludes future maintenance, resale, installation and downtime costs.
+
+### Signed-in mobile reporting
+
+First create the admin locally. Use a private IPv4 address belonging to the computer and a TLS certificate valid for that exact address and trusted on the phone. Keep the private key outside the project. For example, substitute your IP and file paths below.
+
+```sh
+python app.py --https-ip 192.168.1.23 --cert "/private/relay-chain.pem" --key "/private/relay-key.pem"
+```
+
+Use the printed HTTPS address on the computer and phone. This mode serves the account-protected application on the chosen private interface and does not start the separate HTTP viewer. Create fresh labels in this mode. Scanning a label opens the device after password sign-in. Set a password for staff with Google-only accounts before switching. The local Google configuration is for localhost. Never expose the demo server to the public internet.
+
+- Sign in while connected and keep the page open. New fault and repair progress forms support photos and **Save offline**. If the connection fails, a submitted report is queued locally. Approvals, stock changes and calibration entries require a live connection.
+- Open **Outbox** to inspect, retry or delete drafts. Relay resubmits on reconnection or on the next online sign-in to that same workspace and account. Each submission has a unique reference to prevent duplicate reports. An invalid or closed task stays in the outbox with the server's reason.
+- The outbox uses the current browser's IndexedDB. Drafts and photos remain locally until synced or deleted. Use a private device. Clearing site data can erase unsent work. This feature does not cache the entire workspace or support a fresh sign-in offline.
+
 
 ## Managing repairs and renewals
 
@@ -80,7 +129,7 @@ For example, if Saturday opening begins on 1 August, July stays unchanged. CSV, 
 
 1. An admin adds a Technician under **Account → Manage users**.
 2. Choose a technician when reporting a fault or use **Tasks → Assign technician** later. Admins and technicians can reassign or unassign open faults. Disabling a technician or changing their role returns their unfinished tasks to **Unassigned**.
-3. Technicians start on **My tasks** when opening Tasks. Other filters show all open, unassigned or overdue faults. Use **Update repair** for one fault or **Mark fixed** for all open faults on a device.
+3. Technicians start on **My tasks** when opening Tasks. Other filters show all open, unassigned or overdue faults. Use **Update repair** for progress and **Sign off** to request admin review.
 4. Admins can set **Tasks → Critical alert settings** from 1 to 168 elapsed hours. The default is four hours after the recorded fault start, including nights and holidays. Overdue flags disappear when resolved or downgraded. This local demo uses the server clock. Do not rely on it for emergency notification.
 
 ### Optional email notifications
@@ -128,7 +177,7 @@ Sign in with an account from the snapshot, inspect records, and review team acce
 
 - **Overview** shows availability, open outages, service reminders and lost working hours. Choose 7, 30 or 90 days. Move over the line chart, drag on touchscreens, or focus it and press arrow keys to inspect a date. Select **Light**, **Dark** or **System** on any page. Relay remembers your preference in this browser.
 - **Service calendar** opens the next three scheduled devices. The **device status board** filters by Working, In repair and Down. Open any device for history. Below the board, choose a downtime bar to inspect a device or view recent activity.
-- The **unavailable summary** separates Down and In repair. A device with progress on any open fault counts once as In repair. The rest with open faults count as Down. Expand **View repairs** on any page to see priorities and take action. The app checks for changes every 30 seconds while visible.
+- The **unavailable summary** separates Down and In repair. A device with progress or an active repair stage on any open fault counts once as In repair. The rest with open faults count as Down. Expand **View repairs** on any page to see priorities and take action. The app checks for changes every 30 seconds while visible.
 - **Overview → Export CSV** downloads a report for all active devices, including those with zero downtime. Choose 7, 30, or 90 days beside the button. The file includes asset tag, equipment name, location, current status, open fault count, minutes and hours lost, period start and the local time of export, along with availability, failures, MTTR and MTBF. Open faults are recalculated at download time. For precise totals in Excel, sum **Minutes lost** and divide by 60. Each **Hours lost** value is rounded to two decimal places.
 - **Recalls** checks every device against medical device recalls. Choose **India** or **USA** first (switch any time from the top bar).
   - Add each device's manufacturer, model and (optionally) serial number. **Add details** edits all devices in one table.
@@ -142,7 +191,7 @@ Sign in with an account from the snapshot, inspect records, and review team acce
 - **Equipment → Scan QR** opens the device's repair and service history. On the computer running Relay, use a USB scanner, paste the scanned link, type the printed code or choose **Use camera** if your browser supports QR detection. Camera frames stay on the device. Use phone mode above for direct scans from a different device. The in-app scanner and printed code still work with the same database.
 - **Equipment → Add equipment** creates a device with a unique asset tag. Two devices can share a model name. Open **History → Edit equipment** to change its name, tag or location. An admin can **Retire** a device after all faults are closed. Retirement permanently ends reminders and removes the device from active totals. Find its records and printable report under the **Retired** filter.
 - **Report a problem** records when a device went out of service and what is wrong with it. Choose Critical, High, Normal or Low. Change priority from an open report in the device history.
-- **Update repair** (Event log) lets you choose a report, record progress, or mark it restored. **Mark fixed** lists every open report on the device. Enter the restoration time and repair note, then confirm all listed reports are resolved. If the list changes before saving, review it again. Each update stays in that report's history.
+- **Update repair** (Event log) records progress on one report. Admins use **Review & approve** after technician sign-off. **Mark fixed** lists every open report on the device. Enter the restoration time and repair note, then confirm all listed reports are resolved. If the list changes before saving, review it again. Each update stays in that report's history.
 - **Equipment → History** shows the device's fault reports, their repair updates, and a shortcut to update a particular fault.
 - **History → Correct time** lets you amend a fault, progress update, or restoration with a reason. The history retains both times and when you saved the correction.
 - **Overview → Edit hours** sets one daytime shift for each open weekday. Choose the effective date before editing.
@@ -214,6 +263,8 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 | `app.py` | HTTP routing, validation, transactions, and dashboard queries |
 | `clinic.py` | Effective dates, weekly schedules and audited time corrections |
 | `dispatch.py` and `static/tasks.js` | Assignment, deadlines, expenses and vendor coverage |
+| `workshop.py` and `insights.py` | Inventory, attachments, approval rules, department analytics and review scores |
+| `static/studio.js` and `static/field.js` | Widgets, task board, account-scoped offline queue and phone forms |
 | `jobs.py` and `backups.py` | Background email checks, automatic snapshots, previews and recovery |
 | `schema.sql` | Tables, relationships, constraints, and indexes |
 | `downtime.py` | Interval merging and working-calendar arithmetic |
@@ -226,7 +277,7 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs the suite on pushes and pull requests. Install the PDF dependency above to include the PDF generation test locally.
+The GitHub Actions workflow runs the suite on pushes and pull requests. Install the PDF dependency above to include the PDF generation test locally. Desktop and mobile browser tests run when Google Chrome is on the executable path.
 
 ## License
 

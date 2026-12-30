@@ -39,7 +39,7 @@ function restoreForm(deviceId){
   workflow('Mark device as fixed',`<p><strong>${esc(d.name)} · ${esc(d.asset_tag)}</strong></p>
     <div class="restore-list">${open.map(f=>`<article>${priorityBadge(f.priority)} <b>#${f.id}</b>
       <p>${esc(f.description)}</p><small>${timestamp(f.started_at)}</small>${reviewNotes(f)}</article>`).join('')}</div>
-    <p>To close just one report, use Update repair instead.</p>
+    <p>To approve one report, open it in Tasks.</p>
     <label>Restored at<input type="datetime-local" name="timestamp" required value="${localMinute()}"></label>
     ${costInput()}
     <label>What was fixed?<textarea name="note" required maxlength="500"></textarea></label>

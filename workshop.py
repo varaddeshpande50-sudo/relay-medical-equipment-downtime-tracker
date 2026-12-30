@@ -76,9 +76,10 @@ def approve(db, ids, actor, data):
         if pending:
             if pending['technician'] == actor['id']:
                 raise ValueError('A different admin must approve your sign-off.')
-            if data.get('review_ids',{}).get(str(fid)) != pending['id']:
+            reviews = data.get('review_ids')
+            if not isinstance(reviews,dict) or reviews.get(str(fid)) != pending['id']:
                 raise ValueError('Review the latest checklist before approving.')
-            if data.get('timestamp','') < pending['submitted'][:16].replace(' ','T'):
+            if not isinstance(data.get('timestamp'),str) or data['timestamp'] < pending['submitted'][:16].replace(' ','T'):
                 raise ValueError('Choose a restoration time at or after sign-off.')
             decide(db,fid,actor['id'],'Approved',text(data.get('note'),500))
 
@@ -148,6 +149,11 @@ def change(db, route, d, user):
             dispatch.assign(db,item.get('id'),d.get('owner'),item.get('owner'))
     elif route == 'stage':
         open_fault(db,fid)
+        current = db.execute('SELECT stage FROM work_stages WHERE fault_id=?',(fid,)).fetchone()
+        progress = db.execute('SELECT 1 FROM repairs WHERE fault_id=?',(fid,)).fetchone()
+        old = current[0] if current else 'In progress' if progress else 'New'
+        if d.get('previous',old)!=old:
+            raise ValueError('Task moved since your last refresh. Refresh and try again.')
         stage = d.get('stage')
         if stage not in STAGES[:3]:
             raise ValueError('Sign off or approve the repair to move it to that column.')

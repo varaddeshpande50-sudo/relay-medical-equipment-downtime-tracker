@@ -214,6 +214,7 @@ def record(db, route, data, user):
     if route == '/api/cost':
         return dispatch.revise_cost(db, data)
     if route == '/api/assign':
+        workshop.open_fault(db,data.get('fault_id'))
         return dispatch.assign(db, data.get('fault_id'), data.get('owner'), data.get('previous'))
     if route == '/api/coverage':
         return dispatch.save_coverage(db, data)
@@ -244,6 +245,9 @@ def record(db, route, data, user):
         save_week(db, data)
         return
     if route == '/api/corrections':
+        if type(data.get('fault_id')) is int and db.execute(
+                'SELECT 1 FROM signoffs WHERE fault_id=? AND decision IS NULL',(data['fault_id'],)).fetchone():
+            raise ValueError('Return the signed work before changing its times.')
         correct_time(db, data, event_time(data), field(data, 'reason', 500))
         return
     if route == '/api/equipment':

@@ -61,13 +61,14 @@ def device_history(db, code):
                              ORDER BY completed_on DESC,id DESC''', (key,)).fetchall()
     opened = 0
     repairing = False
+    stages = dict(db.execute('SELECT fault_id,stage FROM work_stages'))
     articles = []
     for fault in faults:
         repairs = updates.get(fault['id'], [])
         closed = any(r['kind']=='restored' for r in repairs)
         if not closed:
             opened += 1
-            repairing |= bool(repairs)
+            repairing |= bool(repairs) or stages.get(fault['id'],'New') != 'New'
         entries = ''.join(f"""<div><time>{r['occurred_at'].replace('T',' ')}</time>
             <b>{'Restored' if r['kind']=='restored' else 'Repair update'}</b>
             <p>{escape(r['note'])}</p></div>""" for r in repairs)

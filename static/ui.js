@@ -93,7 +93,7 @@ function guide(){
     <article class="panel guide"><h2>Try a repair cycle</h2>
       <ol><li>Open <a href="#equipment">Equipment</a> and add a device with its own asset tag.</li>
       <li>Choose <strong>Report a problem</strong>. Enter the time the device went out of service. Set the priority. The device appears in the unavailable summary.</li>
-      <li>Open the <a href="#events">Event log</a> and choose <strong>Update repair</strong>, or use <strong>Mark fixed</strong> on the alert. Update repair applies to one report. Mark fixed lists every open report and asks you to confirm that all are resolved.</li>
+      <li>Open the <a href="#events">Event log</a> and choose <strong>Update repair</strong>, or use <strong>Mark fixed</strong> on the alert. After the technician signs off in Tasks, an admin reviews each report. Mark fixed can approve all signed reports together.</li>
       <li>Open the device history. The device becomes available when all its faults are closed.</li></ol></article>
     <article class="panel guide"><h2>Count the shared hour</h2>
       <p>Two people report faults on the same monitor during a Monday shift. Each report lasts three hours. Move the second report to see how much time the monitor loses.</p>
