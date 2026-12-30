@@ -9,10 +9,6 @@ const REGIONS = {
       ['CDSCO medical device alerts','https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/'],
       ['CDSCO product recalls','https://cdsco.gov.in/opencms/opencms/en/consumer/Product-Recall'],
       ['Report an adverse event (MvPI)','https://www.ipc.gov.in/mandates/materiovigilance-programme-of-india-mvpi/mvpi-toolkit.html']]},
-  US: {name:'USA', notices:'Manufacturer notices', noticeHint:'Urgent field safety notices and letters from manufacturers',
-    links:[
-      ['FDA medical device recalls','https://www.fda.gov/medical-devices/medical-device-safety/medical-device-recalls'],
-      ['Report a problem (MedWatch)','https://www.fda.gov/safety/medwatch-fda-safety-information-and-adverse-event-reporting-program']]}
 };
 const CLASS_INFO = {
   'Class I':['coral','Serious','Could cause serious injury or death. Act immediately.'],
@@ -74,17 +70,14 @@ function updateRecallBadge(){
 }
 
 function regionSwitch(){
-  if(!isAdmin()) return data.country?esc(data.country):'';
-  return `<div class="region" role="group" aria-label="Clinic country">${Object.entries(REGIONS).map(([code, r]) =>
-    `<button type="button" data-r="country" data-code="${code}" aria-pressed="${data?.country === code}">${r.name}</button>`).join('')}</div>`;
+  return data.country?'':isAdmin()?'<a class="link-btn" href="#recalls">Enable recalls</a>':'';
 }
 
 function showRecalls(container){
   $('#actions').innerHTML = data.country ? `<button class="secondary" data-r="refresh">${icon('history')}Check now</button>` : '';
   $('#subtitle').textContent = data.country === 'IN'
     ? 'Find out if a recall or CDSCO alert affects the equipment in your hospital.'
-    : data.country === 'US' ? 'Find out if an FDA recall or manufacturer notice affects your equipment.'
-    : 'Choose your country to start checking your equipment for recalls.';
+    : 'Enable recall checks for India.';
   if (!data.country) { container.innerHTML = isAdmin()?chooser():'<p class="empty">Ask an administrator to select the recall region.</p>'; return; }
   if (!recallData) {
     container.innerHTML = `<div class="panel recall-loading"><span class="spinner"></span><div><h2>Checking your equipment…</h2><p>Comparing ${data.equipment.length} devices with the latest recalls. This takes a few seconds.</p></div></div>`;
@@ -96,11 +89,10 @@ function showRecalls(container){
 
 function chooser(){
   return `<div class="panel chooser"><span class="chooser-icon">${icon('clinic')}</span>
-    <h2>Where is your hospital or clinic?</h2>
-    <p>Relay uses this to show the right regulator, links and recall sources. You can change it at any time from the top bar.</p>
-    <div class="chooser-options">
+    <h2>Enable recall checks for India</h2>
+    <p>Keep local notices and check international recalls for your equipment.</p>
+    <div class="chooser-options single-region">
       <button data-r="country" data-code="IN"><strong>India</strong><span>CDSCO alerts, manufacturer FSNs, and a US FDA cross-check for international brands</span></button>
-      <button data-r="country" data-code="US"><strong>USA</strong><span>Live US FDA recall database and manufacturer notices</span></button>
     </div></div>`;
 }
 

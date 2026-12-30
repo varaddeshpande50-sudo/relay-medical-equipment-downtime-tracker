@@ -112,7 +112,7 @@ function overview(){
     <article class="panel table-panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest fault reports and repair updates</p></div>
       <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>
     ${!data.country&&isAdmin()?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
-      <div><strong>Turn on recall checks</strong><p>Choose a country to check equipment against safety alerts.</p></div>Set up ${icon('arrow')}</a>`:''}`;
+      <div><strong>Turn on recall checks</strong><p>Enable India recall checks for your equipment.</p></div>Set up ${icon('arrow')}</a>`:''}`;
 }
 
 function setupTheme(){

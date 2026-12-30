@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 FDA_URL = 'https://api.fda.gov/device/enforcement.json'
-COUNTRIES = ('IN', 'US')
+COUNTRIES = ('IN',)
 NOTICE_SOURCES = ('CDSCO alert', 'Manufacturer notice (FSN)', 'Distributor notice',
                   'State health department', 'Other')
 CLASSES = ('Class I', 'Class II', 'Class III')
@@ -192,7 +192,7 @@ def entry_from_notice(n):
 
 def recall_report(db, cache, fresh=False, today=None):
     today = today or date.today()
-    country = (db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone() or [None])[0]
+    country = (db.execute("SELECT value FROM workspace_info WHERE key='country' AND value='IN'").fetchone() or [None])[0]
     devices = [dict(r) for r in db.execute('SELECT * FROM equipment WHERE retired_at IS NULL ORDER BY name, id')]
     notices = [dict(r) for r in db.execute('SELECT * FROM recall_notices ORDER BY issued_on DESC, id DESC')]
     reviews = {(r['source_key'], r['equipment_id']): dict(r) for r in db.execute('SELECT * FROM recall_reviews')}
@@ -264,7 +264,7 @@ def text(data, key, limit, required=False):
 def save_country(db, data):
     country = data.get('country')
     if country not in COUNTRIES:
-        raise ValueError('Choose India or USA.')
+        raise ValueError('Only India is supported.')
     db.execute("INSERT OR REPLACE INTO workspace_info(key,value) VALUES('country',?)", (country,))
 
 

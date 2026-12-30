@@ -60,6 +60,60 @@ window.addEventListener('load',async()=>{
    await wait(()=>document.querySelector('#outbox').textContent.includes('1'));
    await syncQueue();
    check(data.faults.length===before+1 && !(await myDrafts()).length,'offline sync');
+   const find=s=>document.querySelector(s);
+   const close=()=>find('#dialog').close();
+   const click=s=>{check(find(s),'Missing '+s);find(s).click();};
+   const go=async page=>{
+     location.hash='#'+page;
+     await wait(()=>document.body.dataset.view===page&&find('#error').hidden);
+   };
+   check(!find('[data-code="US"]'),'USA option still visible');
+   click('[data-tool=collapse]');
+   check(find('.rail').inert && find('[data-tool=collapse]').ariaExpanded==='false','hide sidebar');
+   click('[data-tool=collapse]');
+   click('[data-pin=planner]');
+   check(find('[data-group=Favourites] [href="#planner"]'),'pin planner');
+   click('[data-group=Favourites] [data-pin=planner]');
+   document.dispatchEvent(new KeyboardEvent('keydown',{ctrlKey:true,key:'k'}));
+   const input=find('#global-input');
+   input.value='assign repair';
+   input.dispatchEvent(new Event('input'));
+   for(const key of ['ArrowDown','Enter'])input.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+   check(find('#workflow [name=owner]'),'command selection');
+   close();
+   await go('equipment');
+   const tag=data.equipment[0].asset_tag;
+   find('#search').value=tag;
+   find('#search').dispatchEvent(new Event('input',{bubbles:true}));
+   click('#results [data-detail]');
+   check(find('#dialog.drawer #history-kind'),'drawer timeline');
+   find('#history-kind').value='Fault';
+   find('#history-kind').dispatchEvent(new Event('change',{bubbles:true}));
+   check(find('#time-items .log-event'),'fault history filter');
+   click('[data-op=compare-pair]');
+   check(find('#paired .pair-pickers .brief'),'comparison');
+   close();
+   check(find('#search').value===tag,'lost device filter');
+   await go('floor');
+   click('[data-op=scan-move]');
+   find('#scan-form [name=code]').value=data.equipment[0].label_code;
+   find('#scan-form').requestSubmit();
+   const move=find('#workflow');
+   move.elements.destination.value='Test room 44';
+   move.elements.custodian.value='Team';
+   move.requestSubmit();
+   await wait(()=>find('#dialog.drawer[open] [data-op=transfer]'));
+   check(data.equipment[0].location==='Test room 44','scan checkout');
+   close();
+   await go('planner');
+   click('[data-op=book]');
+   find('#workflow [name=title]').value='Test booking';
+   find('#workflow').requestSubmit();
+   await wait(()=>find('.slot'));
+   for(const page of ['handover','purchasing','inbox','insights']){
+     await go(page);
+     check(find('.work-panel'),page);
+   }
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });
@@ -79,7 +133,14 @@ window.addEventListener('load',async()=>{
     const width=window.innerWidth;
     if(width>650 || getComputedStyle(document.querySelector('#mobile-nav')).display==='none')
       throw Error('Mobile navigation at '+width);
-    for(const page of ['overview','tasks','supplies','calibration','insights','equipment']){
+    if(document.querySelectorAll('#quick button').length!==4)throw Error('Quick actions');
+    const toggle=document.querySelector('[data-tool=collapse]');
+    if(getComputedStyle(toggle).display==='none')throw Error('Toggle missing');
+    toggle.click();
+    if(!document.querySelector('dialog[open] .mobile-menu [href="#floor"]'))throw Error('Mobile menu');
+    document.querySelector('#dismiss').click();
+    for(const page of ['overview','tasks','supplies','calibration','insights','equipment',
+                       'handover','purchasing','planner','floor','inbox','recalls']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
       if(document.documentElement.scrollWidth>width+1)

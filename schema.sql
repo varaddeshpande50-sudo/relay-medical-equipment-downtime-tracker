@@ -197,3 +197,58 @@ CREATE TABLE IF NOT EXISTS offline_submissions (
     actor INTEGER NOT NULL REFERENCES users(id), reference TEXT NOT NULL,
     PRIMARY KEY (actor,reference)
 );
+-- Shift continuity, scheduling and asset custody
+CREATE TABLE IF NOT EXISTS handovers (
+    id INTEGER PRIMARY KEY, fault_id INTEGER NOT NULL REFERENCES faults,
+    sender INTEGER NOT NULL REFERENCES users, recipient INTEGER NOT NULL REFERENCES users,
+    blocker TEXT NOT NULL, next_step TEXT NOT NULL, acknowledged TEXT,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY, recipient INTEGER NOT NULL REFERENCES users,
+    message TEXT NOT NULL, page TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, wake TEXT,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS alerts_by_user ON alerts(recipient,id);
+CREATE TABLE IF NOT EXISTS calendar_slots (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER REFERENCES equipment,
+    technician INTEGER REFERENCES users, creator INTEGER NOT NULL REFERENCES users,
+    fault_id INTEGER REFERENCES faults, start TEXT NOT NULL, end TEXT NOT NULL,
+    title TEXT NOT NULL, cancelled_by INTEGER REFERENCES users, CHECK(start<end)
+);
+CREATE INDEX IF NOT EXISTS slots_by_device ON calendar_slots(equipment_id,start,end);
+CREATE INDEX IF NOT EXISTS slots_by_staff ON calendar_slots(technician,start,end);
+CREATE TABLE IF NOT EXISTS rooms (
+    id INTEGER PRIMARY KEY, floor TEXT NOT NULL COLLATE NOCASE, name TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    x INTEGER NOT NULL,y INTEGER NOT NULL, UNIQUE(floor,x,y)
+);
+CREATE TABLE IF NOT EXISTS transfers (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL REFERENCES equipment, kind TEXT NOT NULL,
+    origin TEXT NOT NULL, destination TEXT NOT NULL, custodian TEXT NOT NULL,
+    actor INTEGER NOT NULL REFERENCES users, stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS causes (
+    fault_id INTEGER PRIMARY KEY REFERENCES faults, cause TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lead_times (
+    part_id INTEGER PRIMARY KEY REFERENCES stores, days INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS holds (
+    part_id INTEGER NOT NULL REFERENCES stores, fault_id INTEGER NOT NULL REFERENCES faults,
+    quantity INTEGER NOT NULL CHECK(quantity>0), PRIMARY KEY(part_id,fault_id)
+);
+CREATE TABLE IF NOT EXISTS purchases (
+    id INTEGER PRIMARY KEY, part_id INTEGER NOT NULL REFERENCES stores,
+    fault_id INTEGER REFERENCES faults, quantity INTEGER NOT NULL, creator INTEGER NOT NULL REFERENCES users,
+    state TEXT NOT NULL DEFAULT 'Requested', selected INTEGER, eta TEXT,
+    approver INTEGER REFERENCES users, received TEXT,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS quotes (
+    id INTEGER PRIMARY KEY, purchase_id INTEGER NOT NULL REFERENCES purchases,
+    supplier TEXT NOT NULL, paise INTEGER NOT NULL, lead INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS release_on_restore AFTER INSERT ON repairs WHEN NEW.kind='restored'
+BEGIN
+  DELETE FROM holds WHERE fault_id=NEW.fault_id;
+END;

@@ -6,6 +6,7 @@ import operations
 import ssl
 import re
 import workshop
+import planning
 import insights
 import backups
 import jobs
@@ -32,6 +33,9 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/planning.js': ('planning.js','text/javascript'),
+    '/navigation.js': ('navigation.js','text/javascript'),
+    '/planning.css': ('planning.css','text/css'),
     '/studio.js': ('studio.js','text/javascript'),
     '/field.js': ('field.js','text/javascript'),
     '/studio.css': ('studio.css','text/css'),
@@ -49,7 +53,7 @@ STATIC = {
     '/status.js': ('status.js', 'text/javascript'),
 }
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
-POST_ROUTES = tuple('/api/'+name for name in workshop.ACTIONS) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
+POST_ROUTES = tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
                '/api/recall-reviews', '/api/maintenance', '/api/restore', '/api/holidays',
@@ -142,13 +146,15 @@ def dashboard(db, days, now):
         if retired_at:
             device['status']='Retired'
             retired.append(device)
+    plan = planning.overview(db,devices,shop,now)
+    plan['causes'] = planning.breakdown(db,faults,beginning,now,shifts,holidays)
     groups = insights.summarize(devices,intervals,beginning,now,shifts,holidays)
     devices = [d for d in devices if not d['retired_at']]
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
     origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
-    country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
+    country = db.execute("SELECT value FROM workspace_info WHERE key='country' AND value='IN'").fetchone()
     counts = Counter(d['status'] for d in devices)
-    return dict(equipment=devices, retired=retired, holidays=closures, shop=shop, departments=groups,
+    return dict(equipment=devices, retired=retired, holidays=closures, shop=shop, plan=plan, departments=groups,
                 counts=dict(available=counts['Available'], down=counts['Out of service'],
                             repair=counts['In repair'],unavailable=counts['Out of service']+counts['In repair']), faults=faults, events=events, days=days,
                 daily=[dict(date=day.isoformat(), minutes=value) for day, value in daily.items()],
@@ -207,15 +213,28 @@ def event_time(data):
 def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
+    if route[5:] in planning.ACTIONS:
+        return planning.change(db,route[5:],data,user)
     if route[5:] in workshop.ACTIONS:
-        return workshop.change(db,route[5:],data,user)
+        if route=='/api/stock' and data.get('fault_id') is not None:
+            planning.issue(db,workshop.number(data.get('part_id')),workshop.number(data.get('fault_id')),
+                           workshop.number(data.get('quantity')))
+        workshop.change(db,route[5:],data,user)
+        if route=='/api/bulk-assign' and data.get('owner'):
+            planning.notify(db,data['owner'],f"Assigned {len(data['items'])} repairs",'tasks')
+        if route=='/api/signoff':
+            planning.admins(db,f"Repair #{data['fault_id']} awaiting approval",'tasks')
+        return
     if route in ('/api/maintenance','/api/faults','/api/recall-reviews'):
         operations.active(db,data.get('equipment_id'))
     if route == '/api/cost':
         return dispatch.revise_cost(db, data)
     if route == '/api/assign':
         workshop.open_fault(db,data.get('fault_id'))
-        return dispatch.assign(db, data.get('fault_id'), data.get('owner'), data.get('previous'))
+        dispatch.assign(db, data.get('fault_id'), data.get('owner'), data.get('previous'))
+        if data.get('owner'):
+            planning.notify(db,data['owner'],f"Assigned report #{data['fault_id']}",'tasks')
+        return
     if route == '/api/coverage':
         return dispatch.save_coverage(db, data)
     if route == '/api/escalation':
@@ -227,6 +246,7 @@ def record(db, route, data, user):
     if route=='/api/holidays':
         return operations.change_holiday(db,data,field)
     if route in ('/api/equipment/edit','/api/retire'):
+        planning.protect_equipment(db,data,route=='/api/retire',user['id'])
         return operations.change_equipment(db,data,field,route=='/api/retire')
     if route in ('/api/faults','/api/priority'):
         priority = data.get('priority','Normal')
@@ -278,8 +298,11 @@ def record(db, route, data, user):
         if data.get('photo'):
             workshop.attach(db,device,user['id'],'photo',data['photo'],fid)
         data['fault_id']=fid
+        if data.get('cause'):
+            planning.change(db,'cause',data,user)
         if data.get('owner') is not None:
             dispatch.assign(db, fid, data['owner'])
+            planning.notify(db,data['owner'],f"Assigned report #{fid}",'tasks')
         return
     fault_id = data.get('fault_id')
     if type(fault_id) is not int:
@@ -321,6 +344,8 @@ AUDIT_ACTIONS = {
 
 def audit_action(route, data):
     # The server chooses the action label. Never log passwords, PINs or free-form notes.
+    if route[5:] in planning.ACTIONS:
+        return planning.ACTIONS[route[5:]]
     if route[5:] in workshop.ACTIONS:
         return workshop.ACTIONS[route[5:]]
     if route == '/api/team':
@@ -337,7 +362,8 @@ def audit_target(db,route,data):
     parts = []
     if route in ('/api/equipment','/api/notices'):
         parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
-    for key in ('equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
+    for key in ('recipient','technician','start','end','destination','floor','quote_id','eta','days','cause',
+                'equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
                 'stage','sku','part_id','quantity','solo','due','department','review_id','repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
                 'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
         if key in data:
@@ -372,6 +398,9 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                 with closing(connect(path)) as db:
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
+                    if route=='/api/dashboard':
+                        result['plan']['alerts']=[dict(row) for row in db.execute(
+                            'SELECT * FROM alerts WHERE recipient=? ORDER BY id DESC',(env['relay.user']['id'],))]
                 if route == '/api/downtime.csv':
                     body = downtime_csv(result)
                     content_type = 'text/csv'

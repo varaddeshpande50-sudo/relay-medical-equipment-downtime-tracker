@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -245,7 +245,7 @@ def protect(app, path, connect, setup_code, https_host=None):
                     db.commit()
                     return reply('200 OK',saved=True)
                 if (route in ADMIN_ONLY and user['role']!='Admin') or (
-                        method=='POST' and user['role']=='Viewer' and route!='/api/mobile-pass'):
+                        method=='POST' and user['role']=='Viewer' and route not in ('/api/mobile-pass','/api/alert')):
                     return reply('403 Forbidden',error='Your role cannot perform this action.')
                 env['relay.user'] = public_user(user)
                 env['relay.session'] = token

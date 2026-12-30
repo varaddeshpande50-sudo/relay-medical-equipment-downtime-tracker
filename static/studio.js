@@ -14,7 +14,7 @@ const pendingReview=f=>f.reviews.find(r=>!r.decision);
 const approveReady=f=>isAdmin()&&(!data.shop.strict||pendingReview(f));
 const downloadFile=(id,title)=>`<a class="link-btn" download href="/api/file?id=${id}">${title}</a>`;
 const fileField=(name='file',label='Certificate')=>`<label>${label} · max 4 MiB<input name="${name}" type="file" accept="image/png,image/jpeg${name==='photo'?'':',application/pdf'}"></label>`;
-const stockLow=p=>p.quantity<=p.minimum;
+const stockLow=p=>(p.free??p.quantity)<=p.minimum;
 const calibrationDue=d=>d.calibrations[0]?.alert;
 
 function operationalSummary(){
@@ -139,9 +139,9 @@ function profileForm(d){
 function suppliesPage(){
   const {parts,movements}=data.shop;
   return `<section class="panel work-panel"><div class="work-head"><h2>${parts.filter(stockLow).length} parts at or below minimum</h2>
-    ${isAdmin()?command('new-part','Add part'):''}</div><p class="muted">Use parts from an open task to deduct stock and record usage.</p>
-    ${table(['Part code','Description','On hand','Minimum','Status',''],parts.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td>
-      <td>${p.quantity}</td><td>${p.minimum}</td><td>${stockLow(p)?badge('Reorder','amber'):badge('In stock','green')}</td>
+    ${isAdmin()?command('new-part','Add part'):''}</div><p class="muted"><a class="link-btn" href="#purchasing">Purchasing & forecasts →</a> · Using parts on a repair consumes its reservation first.</p>
+    ${table(['Part code','Description','On hand','Free / held','Minimum','Status',''],parts.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td>
+      <td>${p.quantity}</td><td>${p.free} / ${p.reserved}</td><td>${p.minimum}</td><td>${stockLow(p)?badge('Reorder','amber'):badge('In stock','green')}</td>
       <td>${isAdmin()?command('receive','Receive stock',p.id):''}</td></tr>`),'No spare parts registered.')}</section>
     <section class="panel work-panel"><h2>Stock history</h2><p>Latest 100 movements</p>
     ${table(['Date','Part','Change','Task','Recorded by'],movements.map(m=>`<tr><td>${esc(m.stamp)}</td><td>${esc(m.sku)}</td>
@@ -153,7 +153,7 @@ function stockForm(kind,id){
   if(issue&&!parts.length){notify('No stock available. Ask an admin to receive parts.');return;}
   workflow(add?'New spare part':issue?'Use parts · #'+id:'Receive stock',
     (add?'<label>Part code<input name="sku" required maxlength="40"></label><label>Description<input name="name" required maxlength="160"></label><label>Minimum quantity<input type="number" name="minimum" min="0" value="2" required></label>':
-    issue?`<label>Part<select name="part_id">${parts.map(p=>`<option value="${p.id}">${esc(p.sku+' · '+p.name)} · ${p.quantity} left</option>`).join('')}</select></label>`:
+    issue?`<label>Part<select name="part_id">${parts.map(p=>`<option value="${p.id}">${esc(p.sku+' · '+p.name)} · ${p.free} free · ${data.plan.holds.find(h=>h.part_id===p.id&&h.fault_id===id)?.quantity||0} held for this task</option>`).join('')}</select></label>`:
     esc(data.shop.parts.find(p=>p.id===id).name))+
     `<label>Quantity<input name="quantity" type="number" min="${add?0:1}" required></label>`,
     'Save stock',add?'parts':'stock',v=>add?{...v,quantity:+v.quantity,minimum:+v.minimum}:
@@ -204,7 +204,7 @@ function taskExtras(f){
   const ready=pendingReview(f);
   const attachments=f.photos.map(p=>downloadFile(p.id,'Photo · '+p.stamp)).join(' ');
   const parts=f.parts.map(p=>`<p>${-p.delta} × ${esc(p.sku+' · '+p.name)} · ${esc(p.operator)}</p>`).join('');
-  return attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
+  return repairActions(f)+attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
     ${ready?(isAdmin()?command('approve','Review & approve',f.id)+command('reject','Return',f.id):'Awaiting admin approval'):
     command('move','Move',f.id)+command('issue','Use parts',f.id)+
     (isAdmin()?data.shop.strict?'':command('approve','Restore',f.id):command('sign','Sign off',f.id))}</div>`:'');
@@ -292,16 +292,17 @@ function bulkForm(){
     'Assign selected','bulk-assign',v=>({owner:+v.owner||null,items:items.filter(f=>v['task-'+f.id]).map(f=>({id:f.id,owner:f.owner}))}));
 }
 function searchAll(){
-  modal('Search Relay',`<div class="form"><input id="global-input" aria-label="Search" placeholder="Device, asset tag, vendor, fault, part or page">
+  modal('Search & commands',`<div class="form"><input id="global-input" aria-label="Search" placeholder="Assign repair, receive stock, or find a device…">
     <div class="details" id="global-results"></div></div>`);
   const input=$('#global-input');
-  const rows=[...Object.entries(views).map(([id,[title]])=>[title,`<a class="secondary" href="#${id}">${title}</a>`]),
+  const rows=[...paletteActions(),...Object.entries(views).map(([id,[title]])=>[title,`<a class="secondary" href="#${id}">${title}</a>`]),
     ...[...devices.values()].map(d=>[[d.name,d.location,d.asset_tag,d.profile.department,d.coverage.vendor,d.serial_number,d.model].join(' '),
       `<button class="tile-name" data-detail="${d.id}">${esc(d.name+' · '+d.asset_tag)}</button>`]),
     ...data.faults.map(f=>['#'+f.id+' '+f.description+' '+ownerName(f),command('inspect','#'+f.id+' '+esc(f.description),f.id)]),
+    ...(isAdmin()?data.shop.parts.map(p=>['receive stock '+p.sku+' '+p.name,command('receive','Receive stock · '+esc(p.sku),p.id)]):[]),
     ...data.shop.parts.map(p=>[p.sku+' '+p.name,`<a href="#supplies">${esc(p.sku+' · '+p.name)}</a>`])];
   input.oninput=()=>$('#global-results').innerHTML=rows.filter(([v])=>v.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,40).map(r=>r[1]).join('')||'No matches';
-  input.oninput();input.focus();
+  paletteKeys(input);input.oninput();input.focus();
 }
 function morePages(){
   modal('Workspace',`<div class="details">${Object.entries(views).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
@@ -343,7 +344,7 @@ document.addEventListener('click',e=>{
   const id=Number(b.dataset.id), d=devices.get(id), f=data.faults.find(f=>f.id===id);
   if(b.dataset.destination)return moveTask(f,b.dataset.destination);
   switch(b.dataset.tool){
-    case 'collapse': document.body.classList.toggle('compact');remember('compact',document.body.classList.contains('compact'));break;
+    case 'collapse':toggleRail();break;
     case 'search':searchAll();break;
     case 'more':morePages();break;
     case 'account':accountPanel();break;

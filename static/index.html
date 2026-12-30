@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/planning.css">
   <script src="/field.js" defer></script>
   <script src="/studio.js" defer></script>
   <script src="/access.js" defer></script>
@@ -19,6 +20,8 @@
   <script src="/equipment.js" defer></script>
   <script src="/dashboard.js" defer></script>
   <script src="/tasks.js" defer></script>
+  <script src="/planning.js" defer></script>
+  <script src="/navigation.js" defer></script>
   <script src="/ui.js" defer></script>
 </head>
 <body class="locked">
@@ -30,32 +33,25 @@
     <a href="#overview" class="brand" aria-label="Relay overview"><span class="logo" data-icon="pulse"></span>Relay</a>
     <button class="workspace" id="account" aria-label="Account"><span class="clinic-icon" data-icon="clinic"></span>
       <span>Account <small id="identity"></small></span></button>
-    <nav aria-label="Workspace">
-      <a href="#overview"><span data-icon="overview"></span>Overview</a>
-      <a href="#tasks"><span data-icon="tool"></span>Tasks</a>
-      <a href="#insights"><span data-icon="layers"></span>Insights</a>
-      <a href="#supplies"><span data-icon="box"></span>Spare parts</a>
-      <a href="#calibration"><span data-icon="check"></span>Calibration</a>
-      <a href="#costs"><span data-icon="layers"></span>Costs &amp; coverage</a>
-      <a href="#equipment"><span data-icon="device"></span>Equipment</a>
-      <a href="#maintenance"><span data-icon="calendar"></span>Maintenance</a>
-      <a href="#events"><span data-icon="history"></span>Event log</a>
-      <a href="#recalls"><span data-icon="shield"></span>Recalls</a>
-    </nav>
+    <nav id="workspace-nav" aria-label="Workspace"></nav>
     <div class="rail-bottom"><a class="guide-link" href="#guide"><span data-icon="book"></span>Project guide</a>
       <div class="storage"><span class="live-dot"></span>Local SQLite database</div>
     </div>
   </aside>
   <main>
     <div class="topline"><div class="tools">
-      <button class="icon-button" aria-label="Toggle sidebar" title="Toggle sidebar" data-tool="collapse">☰</button>
+      <button class="icon-button" aria-label="Toggle sidebar" title="Toggle sidebar" data-tool="collapse" aria-expanded="true" aria-controls="workspace-nav">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+          <rect x="2" y="3.5" width="20" height="17" rx="4"/><path d="M8 4v16"/></svg></button>
       <button class="secondary small" data-tool="search" title="Search Relay (Ctrl K)">Search</button>
+      <a id="inbox-link" class="link-btn" href="#inbox">Inbox</a>
       <button class="link-btn" id="outbox">Outbox</button>
       </div><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="theme-slot"></div><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
     <div class="content">
       <div id="down-alert"></div>
       <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>
       <div id="error" role="alert" hidden></div>
+      <div id="quick" role="group" aria-label="Quick actions"></div>
       <section id="view" aria-label="Workspace content">Loading clinic records…</section>
     </div>
   </main>

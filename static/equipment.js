@@ -166,7 +166,7 @@ function findLabel(input){
   return [...data.equipment,...data.retired].find(d=>d.label_code===code);
 }
 
-function scanForm(){
+function scanForm(onScan=d=>detail(d.id)){
   modal('Scan equipment', `<form class="form" id="scan-form">
     <label>Label code or scanned link<input name="code" autofocus required autocomplete="off" placeholder="Enter the 12-character code"></label>
     <button type="submit" class="primary">Open history</button>
@@ -189,7 +189,7 @@ function scanForm(){
     const d = findLabel(input);
     if (!d) { error.textContent = 'Unknown label. Check the code and workspace.'; return false; }
     stop();
-    detail(d.id);
+    onScan(d);
     return true;
   }
   form.onsubmit = e => { e.preventDefault(); open(form.elements.code.value); };

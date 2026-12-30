@@ -76,6 +76,27 @@ The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 b
 - Choose **Customize** to move sections, hide cards, switch between compact and spacious layouts or restore the default. Preferences and task filters are stored per account and workspace in this browser.
 - **Full screen** isolates the status board. Press Escape or use **Exit full screen** to return. Use a viewer account on a shared display.
 - Collapse the desktop sidebar with the menu button. On phones, **More** opens all pages. Search by device name, tag, model, serial number, department, vendor, part or report. Use Ctrl+K or / for search, T for tasks and N for a new fault outside input fields.
+- Use the round split-panel button to slide the sidebar away or open it on a phone. Expand **Operations**, **Assets** or **Reports** and star a page to pin it under **Favourites**. In the command palette, type “assign repair” or “receive stock”, use the arrow keys and press Enter to open the form.
+- On the signed-in mobile dashboard, **Scan**, **Report**, **Repair** and **Approve** open the corresponding workflows. Technicians see **Sign off** in place of approval. Viewers can scan or locate devices. The separate phone PIN page remains read-only.
+
+### Shifts and reservations
+
+- Open **Handovers** to transfer an unfinished repair to another technician. Include the blocker and next step. The new owner receives a personal notification and can acknowledge receipt. Use **Inbox** to mention someone, read updates or snooze a notification for one hour. The shift log itself is shared.
+- **Planner** shows a Monday to Sunday calendar in server local time. Book equipment or plan technician work with an optional device. Scheduling from a repair links both the report and device. Relay checks overlaps for each resource, including across midnight. Adjacent slots are allowed. The creator, assigned technician or admin can cancel. The workload badges show booked hours in the selected week.
+- A booking reserves time only. Check device status separately before use. Cancel future bookings before retiring a device.
+
+### Location and device history
+
+- **Floor plan** groups existing locations under **Unmapped**. An admin can place each uniquely named room on a six-by-six grid for its floor. Select a room to see its equipment. The map uses last recorded locations, with no live tracking.
+- Choose **Scan to move** and enter or scan a label. **Checkout** records a custodian and destination until **Return** restores the original room. **Transfer** updates the location permanently. The device drawer also supports these actions. Location edits appear in the timeline.
+- Select a device to open its side panel without losing register filters. Filter the timeline by activity type. Choose **Compare devices** to align two histories by date alongside availability, failures, downtime and costs.
+- Record a root cause when reporting or reviewing a fault. **Insights** groups lost working time by cause and lists matching reports. A repeat starts within 30 days of restoring a previous outage with the same classified cause on the same device. Overlapping reports within that cause count once for lost time. Separate causes can overlap.
+
+### Purchasing
+
+1. Register a part under **Spare parts**. From an open repair, choose **Reserve parts** or **Request parts**. A reservation reduces free stock. Issuing stock consumes the repair's reservation first. Enter zero to release the hold, or restore the fault to release all remaining holds.
+2. **Purchasing** estimates demand by multiplying units issued in 90 days by the supplier lead time in days and dividing by 90, rounded up. The suggested quantity adds minimum stock and subtracts free and approved incoming units, with a floor of zero. The initial lead time is seven days. An admin can edit it or approve a quote to update it.
+3. Add vendor quotes with total prices in INR. An admin can reject a request or choose a quote and confirm an expected delivery date. Approval is internal. Contact the vendor separately. Record full receipt once using **Receive into stock**.
 
 ### Repair review and task board
 
@@ -179,11 +200,11 @@ Sign in with an account from the snapshot, inspect records, and review team acce
 - **Service calendar** opens the next three scheduled devices. The **device status board** filters by Working, In repair and Down. Open any device for history. Below the board, choose a downtime bar to inspect a device or view recent activity.
 - The **unavailable summary** separates Down and In repair. A device with progress or an active repair stage on any open fault counts once as In repair. The rest with open faults count as Down. Expand **View repairs** on any page to see priorities and take action. The app checks for changes every 30 seconds while visible.
 - **Overview → Export CSV** downloads a report for all active devices, including those with zero downtime. Choose 7, 30, or 90 days beside the button. The file includes asset tag, equipment name, location, current status, open fault count, minutes and hours lost, period start and the local time of export, along with availability, failures, MTTR and MTBF. Open faults are recalculated at download time. For precise totals in Excel, sum **Minutes lost** and divide by 60. Each **Hours lost** value is rounded to two decimal places.
-- **Recalls** checks every device against medical device recalls. Choose **India** or **USA** first (switch any time from the top bar).
+- **Recalls** checks every device against medical device recalls. An admin enables **India** under Recalls. Workspaces previously set to USA need this step again. Saved notices and reviews remain in the database.
   - Add each device's manufacturer, model and (optionally) serial number. **Add details** edits all devices in one table.
   - **Your equipment** lists matching recalls per device: *Serial/lot listed*, *Model match*, or *Same maker & device type*. Each shows its class (I serious, II moderate, III low) and, for India, whether the recall's distribution includes India or is worldwide.
   - **Affects this device** records the decision and can take the device out of service, which logs a fault so the outage counts as downtime. **Not our device** dismisses the match. **Change** undoes the review. It keeps the fault open and reuses it if you apply the same recall again. Record a repair separately to return the device to service.
-  - **India notices** (USA: **Manufacturer notices**) records CDSCO alerts and manufacturer field safety notices, since CDSCO publishes no data feed. Each notice is matched against every device and links to CDSCO and MvPI.
+  - **India notices** records CDSCO alerts and manufacturer field safety notices, since CDSCO publishes no data feed. Each notice is matched against every device and links to CDSCO and MvPI.
   - **Latest FDA recalls** shows the 30 newest US FDA device recalls, with search, class filter and an "only recalls that may reach India" filter.
 - **Maintenance → Schedule service** sets a due date for a device. Leave the repeat interval blank for a single visit, or set a number of calendar days between services. The default reminder starts seven days before the due date. Set it to zero to wait until the due date.
 - **Overview** and the **Maintenance** badge show in-app reminders while Relay is open. Maintenance lists overdue devices first. Use **Edit plan** to change or cancel reminders and **Log service** to record the completion date and work performed. Repeating plans count from the actual completion date. Logging service leaves any open faults and downtime unchanged. Open a device's history to see its service records.
