@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import tempfile
@@ -5,6 +6,7 @@ import unittest
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from app import connect, create_app, dashboard, initialize
 from downtime import working_minutes
@@ -66,6 +68,61 @@ class AppTests(unittest.TestCase):
     def snapshot(self):
         with closing(connect(self.path)) as db:
             return dashboard(db, 7, dt(MONDAY + '16:00'))
+
+    def export(self, query):
+        env = {'REQUEST_METHOD': 'GET', 'PATH_INFO': '/api/downtime.csv', 'QUERY_STRING': query}
+        response = []
+        with patch('app.datetime', wraps=datetime) as clock:
+            clock.now.return_value = dt(MONDAY + '16:00')
+            body = b''.join(self.app(env, lambda status, headers: response.append((status, dict(headers)))))
+        return (*response[0], body)
+
+    def test_csv_matches_dashboard_for_each_period(self):
+        name = 'Monitor, "Café"'
+        self.call('/api/equipment', dict(name=name, asset_tag='MON-1', location='Triage'))
+        self.device('MON-2')
+        self.fault(1, '09:00')
+        self.fault(1, '11:00')
+        self.repair(1, '12:00', 'restored')
+        self.repair(2, '14:01', 'restored')
+        for days in (7, 30, 90):
+            with self.subTest(days=days), closing(connect(self.path)) as db:
+                report = dashboard(db, days, dt(MONDAY + '16:00'))
+                status, headers, body = self.export(f'days={days}')
+                self.assertEqual(status, '200 OK')
+                self.assertEqual(headers['Content-Type'], 'text/csv; charset=utf-8')
+                self.assertEqual(headers['Content-Disposition'],
+                                 f'attachment; filename="relay-downtime-{days}d-2024-04-01.csv"')
+                self.assertTrue(body.startswith(b'\xef\xbb\xbf'))
+                rows = list(csv.DictReader(io.StringIO(body.decode('utf-8-sig'))))
+                self.assertEqual([r['Equipment'] for r in rows], [name, 'Monitor'])
+                self.assertEqual([r['Hours lost'] for r in rows], ['5.02', '0.00'])
+                for row, device in zip(rows, report['equipment'], strict=True):
+                    self.assertEqual(row['Asset tag'], device['asset_tag'])
+                    self.assertEqual(int(row['Minutes lost']), device['minutes'])
+                    self.assertEqual(row['Period start'], report['beginning'])
+                    self.assertEqual(row['As of'], report['as_of'])
+
+    def test_csv_treats_formula_like_labels_as_text(self):
+        self.call('/api/equipment', dict(name='=1+2', asset_tag='+123', location='@Desk\nRoom 2'))
+        self.fault(1, '09:00')
+        _, _, body = self.export('')
+        row, = csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
+        self.assertEqual(row['Asset tag'], "'+123")
+        self.assertEqual(row['Equipment'], "'=1+2")
+        self.assertEqual(row['Location'], "'@Desk\nRoom 2")
+        self.assertEqual(row['Open faults'], '1')
+        self.assertEqual(row['Status'], 'Out of service')
+        self.assertEqual(row['Minutes lost'], '420')
+
+    def test_csv_empty_fleet_and_invalid_period(self):
+        _, _, body = self.export('')
+        header, = csv.reader(io.StringIO(body.decode('utf-8-sig')))
+        self.assertIn('Minutes lost', header)
+        status, headers, body = self.export('days=14')
+        self.assertEqual(status, '400 Bad Request')
+        self.assertNotIn('Content-Disposition', headers)
+        self.assertIn('error', json.loads(body))
 
     def test_two_faults_and_independent_devices(self):
         self.assertEqual(self.device('A'), 201)

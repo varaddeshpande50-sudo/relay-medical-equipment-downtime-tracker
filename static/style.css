@@ -257,11 +257,16 @@ h3 {
   font-size: 12px;
 }
 
-#actions {
+#actions,.report-controls {
   display: flex;
   gap: 9px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.report-controls {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .primary,.secondary,.period,.icon-button {

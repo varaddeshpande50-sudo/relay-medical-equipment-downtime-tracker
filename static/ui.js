@@ -11,6 +11,7 @@ const paths = {
   check:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
   tool:'M14 7a5 5 0 0 1 6-5l-3 4 2 2 3-3a5 5 0 0 1-6 7l-8 9a2.2 2.2 0 0 1-3-3l9-8z',
   plus:'M12 5v14 M5 12h14', x:'M6 6l12 12 M18 6L6 18', arrow:'M4 12h15 M14 7l5 5-5 5',
+  download:'M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4',
   box:'M3 7l9-4 9 4-9 4z M3 7v10l9 4 9-4V7 M12 11v10',
   layers:'M3 8l9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
   shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M12 8v5 M12 16h.01',
@@ -36,6 +37,11 @@ const asset = d => `<span class="asset"><span class="asset-mark">${icon('device'
 const button = (action,label,glyph,primary=true) => `<button class="${primary?'primary':'secondary'}" data-action="${action}">${icon(glyph)}${label}</button>`;
 function period(){
   return `<label class="period">${icon('calendar')}<select id="period" aria-label="Downtime reporting period">${[7,30,90].map(n=>`<option value="${n}" ${days===n?'selected':''}>Last ${n} days</option>`).join('')}</select></label>`;
+}
+function reportControls(){
+  return `<div class="report-controls">${period()}
+    <a class="secondary" id="export-csv" href="/api/downtime.csv?days=${days}"
+       title="Download downtime for all equipment">${icon('download')}Export CSV</a></div>`;
 }
 function metric(label,value,caption,glyph,color){
   return `<article class="metric"><div class="metric-head"><span class="tile ${color}">${icon(glyph)}</span>${label}</div><div class="metric-value">${value}</div><p class="caption">${caption}</p></article>`;
@@ -178,7 +184,7 @@ function render(){
   $('#region-slot').innerHTML=regionSwitch();
   updateRecallBadge();
   renderLiveStatus();
-  $('#actions').innerHTML=name==='overview'?period()+button('fault','Report a problem','alert'):
+  $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
     name==='equipment'?period()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
@@ -320,7 +326,12 @@ document.addEventListener('change',e=>{
   if(e.target.matches('.shift-row input[type=checkbox]')){
     e.target.closest('.shift-row').querySelectorAll('input[type=time]').forEach(input=>input.disabled=!e.target.checked);
   }
-  if(e.target.id==='period'){days=Number(e.target.value);refresh();}
+  if(e.target.id==='period'){
+    days=Number(e.target.value);
+    // Keep the download aligned with the selector while the dashboard reloads.
+    if($('#export-csv')) $('#export-csv').href=`/api/downtime.csv?days=${days}`;
+    refresh();
+  }
   if(e.target.id==='filter'){filter=e.target.value;page=0;updateResults();}
 });
 document.addEventListener('input',e=>{

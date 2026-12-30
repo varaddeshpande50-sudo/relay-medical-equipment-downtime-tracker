@@ -29,6 +29,7 @@ Relay is a **local portfolio demo**, not a production clinical system. It has no
 - **Live status bar** scrolls along the top of every page, showing each device as available, in repair, or down. Down devices come first and flash with how long they have been down. Hover over the bar to pause it, and tap a device to open its history.
 - **Down-device alert** appears at the top of every page while any device is out of service. It lists the problem and the time down, with **Update** and **Mark fixed** buttons. A pop-up and the browser tab title ("(2 down) Relay") also warn when a device newly goes down. The page checks for changes every 30 seconds.
 - **Overview** opens with a **device status board**: one tile per device, coloured red, amber or green, each with **Report a problem** or **Mark fixed**. Below it are the five devices with the most downtime, a fleet status breakdown, and the latest five events. Choose 7, 30, or 90 days to change the downtime window.
+- **Overview → Export CSV** downloads a report for all devices, including those with zero downtime. Choose 7, 30, or 90 days beside the button. The file includes asset tag, equipment name, location, current status, open fault count, minutes and hours lost, period start and the local time of export. Open faults are recalculated at download time. For precise totals in Excel, sum **Minutes lost** and divide by 60. Each **Hours lost** value is rounded to two decimal places.
 - **Recalls** checks every device against medical device recalls. Choose **India** or **USA** first (switch any time from the top bar).
   - Add each device's manufacturer, model and (optionally) serial number. **Add details** edits all devices in one table.
   - **Your equipment** lists matching recalls per device: *Serial/lot listed*, *Model match*, or *Same maker & device type*. Each shows its class (I serious, II moderate, III low) and, for India, whether the recall's distribution includes India or is worldwide.
@@ -106,7 +107,6 @@ The GitHub Actions workflow runs this suite on pushes and pull requests after th
 
 | Improvement | Where to start | How to verify it |
 | --- | --- | --- |
-| Export downtime as CSV | Reuse the dashboard calculation in `app.py` and add a download control in `static/ui.js`. | For a fixed reporting window, each exported asset has the same lost hours as the dashboard. Include a device with zero downtime and a name containing a comma. |
 | Account for clinic holidays | Store dated closures in `schema.sql` and apply them in `downtime.py`. | A fault from Monday 09:00 to Tuesday 17:00 counts as eight hours when Monday is a holiday and Tuesday has a 09:00–17:00 shift. |
 | Preserve historical working hours | Give schedule changes an effective date in `clinic.py` and persist each version. | A new Saturday shift changes downtime from its effective date onward. Earlier reports keep their original totals after a restart. |
 

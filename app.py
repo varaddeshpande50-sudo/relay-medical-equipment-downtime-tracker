@@ -1,5 +1,7 @@
 """Run with python app.py. Python 3.12 or 3.13 and a browser are all you need."""
 import argparse
+import csv
+import io
 import json
 import sqlite3
 from collections import Counter, defaultdict
@@ -105,6 +107,26 @@ def dashboard(db, days, now):
                               end=next((pair[1] for pair in week if pair), None)))
 
 
+def downtime_csv(report):
+    """Export the full fleet, including devices outside the top-five chart."""
+    def spreadsheet_text(value):
+        # User-entered labels should not be interpreted as spreadsheet formulas.
+        if value.lstrip().startswith(('=', '+', '-', '@')) or value.startswith(('\t', '\r', '\n')):
+            return "'" + value
+        return value
+
+    output = io.StringIO(newline='')
+    writer = csv.writer(output)
+    writer.writerow(['Asset tag', 'Equipment', 'Location', 'Status', 'Open faults',
+                     'Minutes lost', 'Hours lost', 'Period start', 'As of'])
+    for device in report['equipment']:
+        labels = [spreadsheet_text(device[key]) for key in ('asset_tag', 'name', 'location')]
+        writer.writerow([*labels, device['status'], device['open'], device['minutes'],
+                         f"{device['minutes'] / 60:.2f}", report['beginning'], report['as_of']])
+    # Include the UTF-8 signature so Excel recognises non-ASCII device names.
+    return output.getvalue().encode('utf-8-sig')
+
+
 def field(data, key, limit):
     value = data.get(key)
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
@@ -180,19 +202,26 @@ def create_app(path, fetch=recalls.fetch_json):
         route, method = env.get('PATH_INFO'), env.get('REQUEST_METHOD')
         status = '200 OK'
         content_type = 'application/json'
+        headers = []
         try:
             if method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
-            elif method == 'GET' and route == '/api/dashboard':
+            elif method == 'GET' and route in ('/api/dashboard', '/api/downtime.csv'):
                 days = int(parse_qs(env['QUERY_STRING']).get('days', ['30'])[0])
                 if days not in (7, 30, 90):
                     raise ValueError('Choose a 7, 30 or 90 day period.')
                 with closing(connect(path)) as db:
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
-                result['recall_summary'] = cache.summary
-                body = json.dumps(result).encode()
+                if route == '/api/downtime.csv':
+                    body = downtime_csv(result)
+                    content_type = 'text/csv'
+                    filename = f"relay-downtime-{days}d-{result['as_of'][:10]}.csv"
+                    headers.append(('Content-Disposition', f'attachment; filename="{filename}"'))
+                else:
+                    result['recall_summary'] = cache.summary
+                    body = json.dumps(result).encode()
             elif method == 'GET' and route == '/api/recalls':
                 fresh = parse_qs(env.get('QUERY_STRING', '')).get('refresh') == ['1']
                 with closing(connect(path)) as db:
@@ -214,8 +243,9 @@ def create_app(path, fetch=recalls.fetch_json):
             status, body = '400 Bad Request', json.dumps({'error': str(exc)}).encode()
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        start_response(status, [('Content-Type', content_type + '; charset=utf-8'),
-                                ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+        headers.extend([('Content-Type', content_type + '; charset=utf-8'),
+                        ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
+        start_response(status, headers)
         return [body]
     return application
 
