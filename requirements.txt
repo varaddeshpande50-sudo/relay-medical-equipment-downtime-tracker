@@ -1,0 +1,2 @@
+# Required only for downloadable PDF reports.
+reportlab>=4.3,<5

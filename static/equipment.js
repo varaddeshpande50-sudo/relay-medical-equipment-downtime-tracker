@@ -4,15 +4,43 @@ const needsService = d => d.plan && d.plan.days_left <= d.plan.remind_days;
 const serviceOrder = (a,b) => (a.plan?.days_left ?? Infinity) - (b.plan?.days_left ?? Infinity)
   || a.asset_tag.localeCompare(b.asset_tag);
 
-function serviceReminder(){
-  const due = data.equipment.filter(needsService).sort(serviceOrder);
-  if (!due.length) return '';
-  const first = due[0];
-  return `<a class="callout service-reminder" href="#maintenance">
-    <span class="tile amber">${icon('calendar')}</span>
-    <div><strong>Preventive maintenance · ${due.length} ${due.length===1?'device':'devices'} to review</strong>
-    <p>${esc(first.name)} (${esc(first.asset_tag)}) · ${first.plan.state} · ${day(first.plan.due_on)}</p></div>
-    <span class="link-btn">View schedule ${icon('arrow')}</span></a>`;
+function pdfButton(device='fleet'){
+  return `<button class="secondary" data-pdf="${device}">${icon('download')}Maintenance PDF</button>`;
+}
+
+function pdfDialog(device){
+  const d = device==='fleet'?null:devices.get(Number(device));
+  if (!d && device!=='fleet') return;
+  modal('Maintenance report', `<form id="pdf-form" class="form">
+    <p><strong>${d?esc(d.name)+' · '+esc(d.asset_tag):'All equipment'}</strong></p>
+    <p>Includes the current service schedule and work completed during the selected period.</p>
+    <label>Service history<select name="days">${[7,30,90].map(n=>
+      `<option value="${n}" ${days===n?'selected':''}>Last ${n} days</option>`).join('')}</select></label>
+    <p role="alert" class="error"></p>
+    <button type="submit" class="primary">${icon('download')}Download PDF</button></form>`);
+  $('#pdf-form').onsubmit = async event => {
+    event.preventDefault();
+    const form=event.currentTarget, submit=form.querySelector('button');
+    const query=new URLSearchParams(new FormData(form));
+    if (d) query.set('device',d.id);
+    submit.disabled=true;
+    try {
+      const response=await fetch('/api/maintenance.pdf?'+query);
+      if (!response.ok) throw Error((await response.json()).error);
+      const blob=await response.blob();
+      if (!form.isConnected || !$('#dialog').open) return;
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]||'relay-maintenance.pdf';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      $('#dialog').close();
+    } catch(error) {
+      form.querySelector('.error').textContent=error.message;
+    } finally { submit.disabled=false; }
+  };
 }
 
 function serviceBadge(d){
@@ -107,9 +135,15 @@ function showLabel(d){
   const src = '/api/label.svg?code='+code;
   modal('Equipment QR label', `<div class="details">
     <div class="qr-label"><strong>Relay · ${esc(d.asset_tag)}</strong>
+      <small>${data.mobile_url?'Phone · Same Wi-Fi':'Local computer'}</small>
       <img src="${src}" alt="QR code for this device’s history">
       <b>${esc(d.name)}</b><code>${code.match(/.{4}/g).join(' ').toUpperCase()}</code></div>
-    <p>Scan in Relay on this computer or enter the printed code. The link only works on the computer running Relay.</p>
+    ${data.mobile_url?`<p><strong>Phone access is on</strong> · ${esc(data.mobile_url)}<br>
+      Scan with your phone’s camera on the same Wi-Fi and enter the PIN shown in the Relay terminal. The phone view is read only.</p>`:
+      `<p><strong>Local label</strong> · Scan on this computer or enter the printed code.</p>
+       <details><summary>Use a phone on the same Wi-Fi</summary>
+       <p>Restart Relay with <code>python app.py --mobile</code>, keeping any database options. Open this label again to get the phone QR code. Use fictional data on trusted Wi-Fi only. The connection uses HTTP.</p></details>`}
+
     <div class="tile-actions"><button class="primary" id="print-label" disabled>Print label</button>
       <a class="secondary" href="${src}" download="relay-${code}.svg">Save QR (SVG)</a>
       <button class="link-btn" data-detail="${d.id}">History</button></div>
@@ -125,7 +159,7 @@ function showLabel(d){
 
 function findLabel(input){
   // Look up the identifier locally. Never navigate to a URL supplied by a scanner.
-  const code = input.trim().replace(/^http:\/\/127\.0\.0\.1:\d+\/#asset\//i,'').replace(/[ -]/g,'').toLowerCase();
+  const code = input.trim().replace(/^http:\/\/(?:127\.0\.0\.1:\d+\/#asset|[0-9.]+:\d+\/d)\//i,'').replace(/[ -]/g,'').toLowerCase();
   return data.equipment.find(d=>d.label_code===code);
 }
 
@@ -191,6 +225,7 @@ function scanForm(){
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.pdf) pdfDialog(b.dataset.pdf);
   if (b.dataset.service) serviceForm(devices.get(Number(b.dataset.id)),b.dataset.service);
   if (b.dataset.label) showLabel(devices.get(Number(b.dataset.label)));
   if (b.id==='scan-label') scanForm();

@@ -8,13 +8,13 @@ Relay is a local Python and SQLite web app that logs equipment faults, tracks re
 
 ![Relay demo: report a monitor fault, mark repairs complete, and verify five working hours lost across two overlapping reports](docs/relay-demo.gif)
 
-*Fictional equipment and events. [View a static overview](docs/overview.png) instead.*
+*Earlier dashboard with fictional equipment and events. [View a static overview](docs/overview.png) instead.*
 
 **Why the calculation matters:** two reports on one monitor, 09:00–12:00 and 11:00–14:00, mean **five working hours lost, not six**. Relay counts the shared hour once, and the monitor stays unavailable until both reports are closed.
 
 ## Run locally
 
-In the project folder, run this with **Python 3.12 or 3.13**. No packages to install.
+In the project folder, run this with **Python 3.12 or 3.13**. Only PDF downloads need an extra package.
 
 ```sh
 python app.py
@@ -22,13 +22,32 @@ python app.py
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765). On Windows, try `py app.py` if `python` isn't recognised. Keep the terminal open while using the app and press Ctrl+C to stop it.
 
-Relay is a **local portfolio demo**, not a production clinical system. It has no user accounts. Use fictional data and don't expose the server to the internet.
+Use fictional data for this **portfolio demo**. Keep the desktop app on this computer. It has no user accounts.
+
+### PDF reports
+
+Install the PDF dependency once using the same Python environment that runs Relay.
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+Choose **Maintenance → Maintenance PDF** for a fleet report or **Equipment → History → Maintenance PDF** for one device. Select 7, 30 or 90 days and press **Download PDF**. The first section shows today's service plans and the latest known service dates. The second lists work completed in the selected period, including notes. Reports are generated locally when requested.
+
+### Scan with a phone
+
+1. Connect the computer and phone to the same trusted private Wi-Fi. Use only fictional data. The optional viewer uses unencrypted HTTP and its PIN does not encrypt traffic.
+2. Stop Relay with Ctrl+C and restart it with `python app.py --mobile`. Keep any existing `--db` option. If automatic address selection fails or chooses the wrong adapter, specify the computer's Wi-Fi IPv4 address, for example `python app.py --mobile 192.168.1.23`.
+3. On the computer, open **Equipment → QR label**. Use the new phone label. Earlier local labels point to the computer that scans them.
+4. Scan with the phone's camera, open the link and enter the eight-digit PIN shown in the Relay terminal. The read-only page shows that device's status, next service, faults, repair updates and service history.
+
+The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 by default. Use `--mobile-port` to select another port. A change of Wi-Fi address or port requires new labels. The PIN changes each time Relay starts. Stop the server to end phone access, then run `python app.py` to return to desktop-only mode. Never forward these ports to the internet.
 
 ## Try it in five minutes
 
-- **Live status bar** scrolls along the top of every page, showing each device as available, in repair, or down. Down devices come first and flash with how long they have been down. Hover over the bar to pause it, and tap a device to open its history.
-- **Down-device alert** appears at the top of every page while any device is out of service. It lists the problem and the time down, with **Update** and **Mark fixed** buttons. A pop-up and the browser tab title ("(2 down) Relay") also warn when a device newly goes down. The page checks for changes every 30 seconds.
-- **Overview** opens with a **device status board**: one tile per device, coloured red, amber or green, each with **Report a problem** or **Mark fixed**. Below it are the five devices with the most downtime, a fleet status breakdown, and the latest five events. Choose 7, 30, or 90 days to change the downtime window.
+- **Overview** shows availability, open outages, service reminders and lost working hours. Choose 7, 30 or 90 days. Move over the line chart, drag on touchscreens, or focus it and press arrow keys to inspect a date. **Dark mode** saves the dashboard theme in this browser.
+- **Service calendar** opens the next three scheduled devices. The **device status board** filters by Working, In repair and Down. Open any device for history. Below the board, choose a downtime bar to inspect a device or view recent activity.
+- **Down-device alerts** show current issues. Expand **View repairs** on Overview to update a repair or mark a fault fixed. Other pages also include a scrolling live status bar. The app checks for changes every 30 seconds while visible.
 - **Overview → Export CSV** downloads a report for all devices, including those with zero downtime. Choose 7, 30, or 90 days beside the button. The file includes asset tag, equipment name, location, current status, open fault count, minutes and hours lost, period start and the local time of export. Open faults are recalculated at download time. For precise totals in Excel, sum **Minutes lost** and divide by 60. Each **Hours lost** value is rounded to two decimal places.
 - **Recalls** checks every device against medical device recalls. Choose **India** or **USA** first (switch any time from the top bar).
   - Add each device's manufacturer, model and (optionally) serial number. **Add details** edits all devices in one table.
@@ -39,7 +58,7 @@ Relay is a **local portfolio demo**, not a production clinical system. It has no
 - **Maintenance → Schedule service** sets a due date for a device. Leave the repeat interval blank for a single visit, or set a number of calendar days between services. The default reminder starts seven days before the due date. Set it to zero to wait until the due date.
 - **Overview** and the **Maintenance** badge show in-app reminders while Relay is open. Maintenance lists overdue devices first. Use **Edit plan** to change or cancel reminders and **Log service** to record the completion date and work performed. Repeating plans count from the actual completion date. Logging service leaves any open faults and downtime unchanged. Open a device's history to see its service records.
 - **Equipment → QR label** previews a printable label with the device name, asset tag and a short code. **Save QR (SVG)** downloads the QR image alone. The link contains a random equipment code and the local server address. All label generation happens locally.
-- **Equipment → Scan QR** opens the device's repair and service history. On the computer running Relay, use a USB scanner, paste the scanned link, type the printed code or choose **Use camera** if your browser supports QR detection. Camera frames stay on the device. A phone opening a loopback link cannot reach a different computer. If you change the port, print a new label for direct links. The in-app scanner and printed code still work with the same database.
+- **Equipment → Scan QR** opens the device's repair and service history. On the computer running Relay, use a USB scanner, paste the scanned link, type the printed code or choose **Use camera** if your browser supports QR detection. Camera frames stay on the device. Use phone mode above for direct scans from a different device. The in-app scanner and printed code still work with the same database.
 - **Equipment → Add equipment** creates a device with a unique asset tag. Two devices can share a model name.
 - **Report a problem** records when a device went out of service and what is wrong with it. A device may have several open reports.
 - **Update repair** (Event log) lets you choose a report, record progress, or mark it restored. **Mark fixed** on the alert or status board does the same in one step. Each update stays in that report's history.
@@ -79,7 +98,7 @@ A recall match is a prompt to check, not a verdict. Always confirm affected mode
 
 The starter clinic works Monday through Friday from 09:00 to 17:00. Each device starts losing time when its first fault opens. Overlapping reports share the same minutes. A restoration ends the selected report. Devices with other open reports keep accumulating downtime during working hours.
 
-The reporting window includes today and the preceding 6, 29, or 89 calendar days. The end of the window is the current time. Changing this window affects lost hours and their ranking. Availability and the activity log always reflect the full event history. The dashboard refreshes about once a minute while visible and after saves.
+The reporting window includes today and the preceding 6, 29, or 89 calendar days. The end of the window is the current time. Changing this window affects lost hours and their ranking. Availability and the activity log always reflect the full event history. The dashboard refreshes every 30 seconds while visible and after saves.
 
 The app uses the server computer's local wall clock and whole minutes. Each database stores its own weekly schedule. The default is defined in `downtime.py`. This starter assumes one clinic, one time zone, daytime shifts, and a repeating weekly calendar. Holiday closures and effective-dated schedules would need additional calendar data. The local development server binds to the loopback interface and has no user accounts.
 
@@ -91,6 +110,9 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 | --- | --- |
 | `static/index.html` | Page structure, navigation, and the shared dialog |
 | `static/style.css` | Responsive cards, tables, and chart layout |
+| `static/dashboard.js` and `static/dashboard.css` | Interactive daily chart, service calendar and dashboard themes |
+| `mobile.py` and `static/mobile.css` | Separate PIN-protected, read-only equipment history |
+| `reports.py` | PDF schedule, completed service log and pagination |
 | `static/equipment.js` | Maintenance controls, QR labels and local scanning |
 | `maintenance.py` | Reminder dates, recurring plans and service history |
 | `labels.py` | Offline QR generation for local equipment links |
@@ -108,7 +130,7 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 python -m unittest discover -s tests -v
 ```
 
-The GitHub Actions workflow runs this suite on pushes and pull requests after the project is on GitHub.
+The GitHub Actions workflow runs the suite on pushes and pull requests. Install the PDF dependency above to include the PDF generation test locally.
 
 ## Roadmap
 

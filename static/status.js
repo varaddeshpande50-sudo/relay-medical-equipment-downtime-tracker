@@ -48,10 +48,13 @@ function ticker(){
       <div class="ticker-group">${group(false)}</div><div class="ticker-group" aria-hidden="true">${group(true)}</div></div></div></div>`;
 }
 
-function downAlert(){
-  const down = downDevices();
+function alertKey(down){
+  return down.map(d => d.id + ':' + d.faultId).join(',');
+}
+
+function downAlert(down){
   if (!down.length) return '';
-  const key = down.map(d => d.id + ':' + d.faultId).join(',');
+  const key = alertKey(down);
   if (hiddenAlert === key) {
     return `<button class="alert-mini" data-s="show-alert"><span class="pulse"></span>${down.length} device${down.length > 1 ? 's' : ''} down. Show details</button>`;
   }
@@ -68,6 +71,15 @@ function downAlert(){
         <button class="primary small" data-s="fixed" data-fault="${d.faultId}">${icon('check')}Mark fixed</button></div></article>`).join('')}</div></section>`;
 }
 
+let boardFilter = 'all';
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-board]');
+  if (!button) return;
+  boardFilter = button.dataset.board;
+  $('.board').outerHTML = statusBoard();
+  document.querySelector('[data-board="'+boardFilter+'"]').focus({preventScroll:true});
+});
+
 function statusBoard(){
   if (!data.equipment.length) return '';
   const down = new Map(downDevices().map(d => [d.id, d]));
@@ -75,8 +87,11 @@ function statusBoard(){
   const list = [...data.equipment].sort((a, b) => order[stateOf(a)] - order[stateOf(b)] || a.name.localeCompare(b.name));
   const count = s => list.filter(d => stateOf(d) === s).length;
   return `<section class="panel board"><div class="panel-head"><div><h2>Device status board</h2><p>Every device at a glance. Tap a device to see its history.</p></div>
-    <div class="board-legend"><span class="up"><i></i>${count('up')} working</span><span class="repair"><i></i>${count('repair')} in repair</span><span class="down"><i></i>${count('down')} down</span></div></div>
-    <div class="board-grid">${list.map(d => {
+    <div class="board-filters" role="group" aria-label="Filter devices by status">
+      ${[['all','All'],['down','Down'],['repair','In repair'],['up','Working']].map(([state,label])=>
+        `<button data-board="${state}" aria-pressed="${state===boardFilter}">${label} · ${state==='all'?list.length:count(state)}</button>`).join('')}
+    </div></div>
+    <div class="board-grid">${list.filter(d=>boardFilter==='all'||stateOf(d)===boardFilter).map(d => {
       const state = stateOf(d), info = down.get(d.id);
       return `<article class="device-tile ${state}">
         <div class="tile-top"><span class="asset-mark">${icon('device')}</span><span class="state-pill"><i></i>${state === 'up' ? 'Working' : state === 'repair' ? 'In repair' : 'Down'}</span></div>
@@ -86,7 +101,7 @@ function statusBoard(){
         <div class="tile-actions">${info
           ? `<button class="secondary small" data-action="repair" data-chosen="${info.faultId}">Update</button><button class="primary small" data-s="fixed" data-fault="${info.faultId}">Mark fixed</button>`
           : `<button class="secondary small report" data-action="fault" data-chosen="${d.id}">${icon('alert')}Report a problem</button>`}</div></article>`;
-    }).join('')}</div></section>`;
+    }).join('')||'<p class="empty">No devices in this group.</p>'}</div></section>`;
 }
 
 function popAlert(ids){
@@ -102,8 +117,15 @@ function popAlert(ids){
 function renderLiveStatus(){
   if (!data) return;
   $('#ticker').innerHTML = ticker();
-  $('#down-alert').innerHTML = downAlert();
-  const down = data.equipment.filter(d => d.open);
+  const alerts = $('#down-alert');
+  const expanded = alerts.querySelector('details')?.open;
+  const down = downDevices();
+  const panel = downAlert(down);
+  if (view()==='overview' && down.length && alertKey(down)!==hiddenAlert){
+    const count = down.length;
+    alerts.innerHTML = `<details class="attention" ${expanded?'open':''}>
+      <summary>${count} device${count===1?'':'s'} unavailable · View repairs</summary>${panel}</details>`;
+  } else alerts.innerHTML = panel;
   const ids = new Set(down.map(d => d.id));
   if (knownDown) {
     const fresh = [...ids].filter(id => !knownDown.has(id));

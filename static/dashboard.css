@@ -1,0 +1,106 @@
+/* Overview uses the same indigo accents as the rest of Relay, with quieter live status. */
+body[data-view="overview"] {
+  --purple: #4056bf;
+  --surface: #fff;
+  --wash: #f3f6fb;
+  --line: #dfe6ef;
+  --ink: #162942;
+  --muted: #5c6c82;
+  --accent: #4056bf;
+  color: var(--ink);
+  background: var(--wash);
+}
+body[data-view="overview"] .rail { background: #122641; }
+body[data-view="overview"] .rail a:not(.active) { color: #dae5f6; }
+body[data-view="overview"] .rail .logo { background: #78eed2; color: #143956; border-radius: 12px; }
+body[data-view="overview"] nav a.active { background: #304765; color: white; box-shadow: inset 3px 0 #78eed2; }
+body[data-view="overview"] .workspace small, body[data-view="overview"] .storage { color: #b4c7e3; }
+body[data-view="overview"] .content { padding-top: 22px; }
+body[data-view="overview"] .pagehead { flex-wrap: wrap; margin-bottom: 20px; }
+body[data-view="overview"] #subtitle { font-size: 13px; }
+body[data-view="overview"] #subtitle::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; background: #1ba486; border-radius: 50%; }
+body[data-view="overview"] #ticker { display: none; }
+body[data-view="overview"] #down-alert { margin-bottom: 14px; }
+.attention summary { border: 1px solid #facaba; border-radius: 10px; background: #fff1ea; color: #96341c; font-size: 13px; font-weight: 650; padding: 11px 16px; }
+.attention[open] summary { margin-bottom: 8px; }
+body[data-view="overview"] .metric, body[data-view="overview"] .panel {
+  background: var(--surface); border-radius: 17px; box-shadow: 0 3px 10px #1a375006;
+}
+body[data-view="overview"] .metric::before { display: none; }
+body[data-view="overview"] .metric { padding: 18px 20px; }
+body[data-view="overview"] .metric:first-child { background: #193654; color: #fff; border-color: #193654; }
+body[data-view="overview"] .metric:first-child .metric-head, body[data-view="overview"] .metric:first-child .caption { color: #d3e4f4; }
+body[data-view="overview"] .metric:first-child .tile { background: #235166; color: #78eed2; }
+body[data-view="overview"] .metric-head { flex-direction: row-reverse; justify-content: space-between; font-weight: 600; color: var(--muted); }
+body[data-view="overview"] .metric-value { font-weight: 700; font-size: clamp(26px,2.3vw,36px); margin-top: 5px; overflow-wrap: anywhere; }
+body[data-view="overview"] .recall-callout { margin: 16px 0 0; }
+.insights { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(310px,1fr); gap: 16px; margin-top: 16px; }
+.trend, .upcoming { display: flex; flex-direction: column; min-width: 0; }
+.trend .panel-head { flex-wrap: wrap; }
+#trend-value { color: var(--accent); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--wash); padding: 7px 10px; border-radius: 8px; }
+.plot { flex: 1; display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-rows: 1fr auto; gap: 9px 12px; margin: 22px 26px 10px 20px; color: var(--muted); font-size: 11px; }
+.scale, .dates { display: flex; justify-content: space-between; }
+.dates { grid-column: 2; }
+.scale { flex-direction: column; text-align: right; }
+.graph { min-height: 142px; position: relative; color: var(--accent); }
+.graph svg, #trend-day { position: absolute; inset: 0; width: 100%; height: 100%; }
+#trend-day { opacity: 0; margin: 0; cursor: crosshair; }
+.graph:focus-within { outline: 2px solid var(--accent); outline-offset: 4px; }
+.graph .cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: currentColor; pointer-events: none; }
+.graph .cursor i { width: 11px; height: 11px; background: currentColor; border: 2px solid var(--surface); border-radius: 50%; position: absolute; transform: translate(-50%,-50%); }
+.trend .chart-foot { margin-top: 6px; border-top: 1px solid var(--line); padding-block: 10px; }
+.trend .chart-foot .link-btn { margin-left: auto; }
+.upcoming .panel-head { padding-bottom: 6px; }
+.plan-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 57px; flex: 1; padding: 12px 0; margin: 0 22px; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; }
+.plan-line strong, .plan-line small { display: block; overflow-wrap: anywhere; font-size: 13px; }
+.plan-line small { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.plan-line:hover strong, .bar-row:hover { color: var(--accent); }
+.upcoming > a { padding: 15px 22px; margin-top: auto; }
+.board-filters { display: flex; flex-wrap: wrap; gap: 4px; background: var(--wash); padding: 4px; border-radius: 10px; }
+.board-filters button { border: none; padding: 7px 10px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; border-radius: 7px; }
+.board-filters button[aria-pressed=true] { color: var(--accent); background: var(--surface); box-shadow: 0 1px 5px #1629421a; }
+body[data-view="overview"] .device-tile, body[data-view="overview"] .state-pill i { animation: none; }
+body[data-view="overview"] .device-tile { min-width: 0; overflow-wrap: anywhere; }
+body[data-view="overview"] .tile-name { overflow-wrap: anywhere; }
+body[data-view="overview"] .bar-row { background: none; border: 0; text-align: left; padding: 0; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) auto; }
+body[data-view="overview"] .fill { display: block; background: var(--accent); }
+body[data-view="overview"] .bars { padding-bottom: 22px; }
+body[data-view="overview"] .status-panel .hole { background: var(--surface); }
+body[data-view="overview"] .legend .dot { background: #18a48a; }
+body[data-view="overview"] .legend .dot.repair { background: #eda63b; }
+body[data-view="overview"] .legend .dot.down { background: #e46658; }
+#dashboard-theme { font-size: 12px; padding: 8px 10px; min-height: 32px; }
+body[data-view="overview"][data-theme="dark"] {
+  --surface: #192a40; --wash: #0e1c2d; --line: #35485f; --ink: #f4f7fe;
+  --muted: #b3c2d6; --accent: #abbbff;
+}
+[data-theme="dark"] :is(.topline, .device-tile, .device-tile.down, .device-tile.repair, .secondary, .period, .period select, .track, .callout, th, tbody tr:hover) { background: var(--surface); color: var(--ink); }
+[data-theme="dark"] :is(.crumb b,.tile-name,.tile-note,.device-tile.down .tile-note strong,.bar-name,.asset strong,.date,.note,.legend div,.legend b,.donut .hole b,.unit,.link-btn,.period select) { color: var(--ink); }
+[data-theme="dark"] .link-btn { color: var(--accent); }
+[data-theme="dark"] #view .device-tile :is(.report,.tile-note strong) { color: #ffbbaa; }
+[data-theme="dark"] #view .device-tile.repair .state-pill { color: #815600; }
+[data-theme="dark"] #view .device-tile.down .state-pill { color: white; }
+[data-theme="dark"] .hours-label { background: #304765; color: #e6eaff; }
+[data-theme="dark"] :is(th,td) { border-color: var(--line); }
+[data-theme="dark"] :is(.down-alert, dialog, #pop-alert) { --muted: #5c6c82; --line: #dfe6ef; color: #162942; }
+[data-theme="dark"] :is(.down-alert, dialog, #pop-alert) :is(.secondary,.link-btn,.tile-name,.asset strong) { background: white; color: #344cb5; }
+@media (max-width: 1100px) {
+  .insights { grid-template-columns: minmax(0,1.3fr) minmax(270px,1fr); }
+  body[data-view="overview"] .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 740px) {
+  .insights, body[data-view="overview"] .analytics { grid-template-columns: minmax(0,1fr); }
+  body[data-view="overview"] #actions { justify-content: flex-start; }
+  body[data-view="overview"] .metric { padding: 13px; }
+  body[data-view="overview"] .metric-head { flex-direction: column; align-items: flex-start; }
+  body[data-view="overview"] .topline .today { display: none; }
+  body[data-view="overview"] .crumb { font-size: 0; gap: 0; }
+  body[data-view="overview"] .crumb b { font-size: 13px; margin-left: 6px; }
+  .plot { margin-inline: 14px 20px; }
+}
+@media (max-width: 475px) {
+  body[data-view="overview"] .board-grid { grid-template-columns: minmax(0,1fr); }
+  body[data-view="overview"] .topline-side { gap: 5px; }
+  body[data-view="overview"] .crumb { display: none; }
+  body[data-view="overview"] .topline { justify-content: flex-end; }
+}

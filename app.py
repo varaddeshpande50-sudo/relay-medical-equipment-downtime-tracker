@@ -17,11 +17,14 @@ from clinic import correct_time, parse_week, read_week, save_week
 import recalls
 from maintenance import read_service, update_service
 from labels import qr_svg
+from mobile import phone_server
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
     '/': ('index.html', 'text/html'),
     '/style.css': ('style.css', 'text/css'),
+    '/dashboard.js': ('dashboard.js', 'text/javascript'),
+    '/dashboard.css': ('dashboard.css', 'text/css'),
     '/equipment.js': ('equipment.js', 'text/javascript'),
     '/ui.js': ('ui.js', 'text/javascript'),
     '/recalls.js': ('recalls.js', 'text/javascript'),
@@ -95,15 +98,17 @@ def dashboard(db, days, now):
         for r in updates:
             events.append(dict(device=device, fault=fault['id'], kind=r['kind'], stamp=r['occurred_at'],
                                note=r['note'], sequence=r['id']))
+    daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
     for device in devices:
         key = device['id']
-        device['minutes'] = working_minutes(intervals[key], beginning, now, shifts)
+        device['minutes'] = working_minutes(intervals[key], beginning, now, shifts, daily)
         device['open'] = open_count[key]
         device['status'] = ('In repair' if key in in_repair else 'Out of service') if open_count[key] else 'Available'
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
     origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
     country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
     return dict(equipment=devices, faults=faults, events=events, days=days,
+                daily=[dict(date=day.isoformat(), minutes=value) for day, value in daily.items()],
                 initial_records=origin[0] if origin else 'unknown',
                 country=country[0] if country else None,
                 as_of=now.isoformat(timespec='minutes'), beginning=beginning.date().isoformat(),
@@ -203,7 +208,7 @@ def record(db, route, data):
     db.execute('INSERT INTO repairs(fault_id,occurred_at,kind,note) VALUES(?,?,?,?)', (fault_id, stamp, kind, note))
 
 
-def create_app(path, fetch=recalls.fetch_json):
+def create_app(path, fetch=recalls.fetch_json, mobile_url=None):
     cache = recalls.FDACache(fetch)
 
     def application(env, start_response):
@@ -215,8 +220,9 @@ def create_app(path, fetch=recalls.fetch_json):
             if method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
-            elif method == 'GET' and route in ('/api/dashboard', '/api/downtime.csv'):
-                days = int(parse_qs(env['QUERY_STRING']).get('days', ['30'])[0])
+            elif method == 'GET' and route in ('/api/dashboard', '/api/downtime.csv', '/api/maintenance.pdf'):
+                query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
+                days = int(query.get('days', ['30'])[0])
                 if days not in (7, 30, 90):
                     raise ValueError('Choose a 7, 30 or 90 day period.')
                 with closing(connect(path)) as db:
@@ -227,7 +233,22 @@ def create_app(path, fetch=recalls.fetch_json):
                     content_type = 'text/csv'
                     filename = f"relay-downtime-{days}d-{result['as_of'][:10]}.csv"
                     headers.append(('Content-Disposition', f'attachment; filename="{filename}"'))
+                elif route == '/api/maintenance.pdf':
+                    device_id = int(query['device'][0]) if 'device' in query else None
+                    try:
+                        from reports import maintenance_pdf
+                    except ModuleNotFoundError as exc:
+                        if (exc.name or '').partition('.')[0] != 'reportlab':
+                            raise
+                        raise ValueError('PDF export needs ReportLab. Run python -m pip install -r requirements.txt '
+                                         'in the Relay folder, then restart Relay.') from None
+                    body = maintenance_pdf(result, device_id)
+                    content_type = 'application/pdf'
+                    scope = f'device-{device_id}' if device_id is not None else 'fleet'
+                    filename = f"relay-maintenance-{scope}-{days}d-{result['as_of'][:10]}.pdf"
+                    headers.append(('Content-Disposition', f'attachment; filename="{filename}"'))
                 else:
+                    result['mobile_url'] = mobile_url
                     result['recall_summary'] = cache.summary
                     body = json.dumps(result).encode()
             elif method == 'GET' and route == '/api/label.svg':
@@ -235,9 +256,10 @@ def create_app(path, fetch=recalls.fetch_json):
                 with closing(connect(path)) as db:
                     if not db.execute('SELECT 1 FROM equipment_labels WHERE code=?', (code,)).fetchone():
                         raise ValueError('Unknown equipment label.')
-                # Match the loopback address used by this local server, never a supplied Host header.
-                port = int(env['SERVER_PORT'])
-                body = qr_svg(f'http://127.0.0.1:{port}/#asset/{code}')
+                # Only configured destinations can be encoded, never the request's Host header.
+                link = (f'{mobile_url}/d/{code}' if mobile_url else
+                        f"http://127.0.0.1:{int(env['SERVER_PORT'])}/#asset/{code}")
+                body = qr_svg(link)
                 content_type = 'image/svg+xml'
             elif method == 'GET' and route == '/api/recalls':
                 fresh = parse_qs(env.get('QUERY_STRING', '')).get('refresh') == ['1']
@@ -260,7 +282,9 @@ def create_app(path, fetch=recalls.fetch_json):
             status, body = '400 Bad Request', json.dumps({'error': str(exc)}).encode()
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        headers.extend([('Content-Type', content_type + '; charset=utf-8'),
+        if content_type != 'application/pdf':
+            content_type += '; charset=utf-8'
+        headers.extend([('Content-Type', content_type),
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
         start_response(status, headers)
         return [body]
@@ -272,11 +296,17 @@ if __name__ == '__main__':
     parser.add_argument('--db', type=Path, default=ROOT / 'data' / 'clinic.sqlite3')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--empty', action='store_true', help='Skip demo records when creating a database')
+    parser.add_argument('--mobile', nargs='?', const='auto', metavar='LAN_IP',
+                        help='Enable read-only phone access on trusted private Wi-Fi (fictional data only)')
+    parser.add_argument('--mobile-port', type=int, default=8766, help='Separate phone viewer port')
     args = parser.parse_args()
     initialize(args.db, demo=not args.empty)
-    with make_server('127.0.0.1', args.port, create_app(args.db)) as server:
-        print(f'Open http://127.0.0.1:{server.server_port}  (Ctrl+C to stop)', flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+    try:
+        with phone_server(args.db, args.mobile, args.mobile_port) as mobile_url:
+            with make_server('127.0.0.1', args.port, create_app(args.db, mobile_url=mobile_url)) as server:
+                print(f'Open http://127.0.0.1:{server.server_port}  (Ctrl+C to stop)', flush=True)
+                server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError, OverflowError) as exc:
+        parser.error(str(exc))

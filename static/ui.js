@@ -67,29 +67,6 @@ function schedule(){
     return days + ' ' + hours;
   }).join(' · ') || 'Closed all week';
 }
-function overview(){
-  const list=data.equipment, total=list.length;
-  const available=list.filter(d=>!d.open).length, repairing=list.filter(d=>d.status==='In repair').length;
-  const lost=list.reduce((sum,d)=>sum+d.minutes,0);
-  const sorted=[...list].filter(d=>d.minutes>0).sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name)).slice(0,5);
-  const percent=total?100*available/total:0, second=total?100*(available+repairing)/total:0;
-  const gradient=total?`conic-gradient(#39a282 0 ${percent}%,#e7b256 ${percent}% ${second}%,#dd886e ${second}% 100%)`:'#e5e7ed';
-  const alerts=recallData?.summary?.attention??data.recall_summary?.attention;
-  return `${alerts?`<a class="callout recall-callout" href="#recalls"><span class="tile coral">${icon('tool')}</span><div><strong>${alerts} recall${alerts>1?'s':''} may affect your equipment</strong><p>Open Recalls to confirm whether your devices are included.</p></div><span class="link-btn">Review ${icon('arrow')}</span></a>`:''}
-  ${!data.country?`<div class="callout"><span class="tile purple">${icon('clinic')}</span><div><strong>Turn on recall checks</strong><p>Choose your country so Relay can check your equipment against recalls and safety alerts.</p></div><a class="primary" href="#recalls">Set up</a></div>`:''}
-  ${serviceReminder()}
-  <div class="metrics">
-    ${metric('Total equipment',total,'Registered devices','device','purple')}
-    ${metric('Available',available,'Ready for service','check','green')}
-    ${metric('Unavailable',total-available,`${data.faults.filter(f=>!f.closed).length} open fault reports`,'tool','amber')}
-    ${metric('Working hours lost',hours(lost)+'<span class="unit">h</span>',`Last ${days} calendar days`,'clock','coral')}
-  </div>${statusBoard()}<div class="analytics"><article class="panel"><div class="panel-head"><div><h2>Downtime by equipment</h2><p>Devices with the most lost working hours</p></div><span class="hours-label">Hours</span></div>
-    ${sorted.length?`<div class="bars">${sorted.map(d=>`<div class="bar-row"><span class="bar-name" title="${esc(d.name+' · '+d.asset_tag)}">${esc(d.name)}</span><div class="track"><div class="fill" style="width:${100*d.minutes/sorted[0].minutes}%"></div></div><span class="bar-value">${hours(d.minutes)} h</span></div>`).join('')}</div>`:'<p class="empty">No working hours lost in this period.</p>'}
-    <div class="chart-foot">${icon('clock')}<span>${schedule()}</span><button class="link-btn" data-action="schedule">Edit hours</button></div></article>
-    <article class="panel status-panel"><div class="panel-head"><div><h2>Fleet availability</h2><p>Current device status</p></div></div><div class="status-body"><div class="donut-wrap"><div class="donut" style="background:${gradient}"><div class="hole"><b>${total?Math.round(percent)+'%':'—'}</b><small>available</small></div></div></div>
-    <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${s}<b>${n}</b></div>`).join('')}</div></div></article></div>
-    <article class="panel table-panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest fault reports and repair updates</p></div><a href="#events" class="link-btn">View event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>`;
-}
 function listPage(){
   const equipment=view()==='equipment', options=equipment?Object.keys(statusColor):Object.values(types).map(t=>t[0]);
   const choices=['All',...options].map(v=>`<option ${v===filter?'selected':''}>${v}</option>`).join('');
@@ -169,6 +146,10 @@ function render(){
   const label = data && location.hash.startsWith('#asset/') ? location.hash.slice(7) : null;
   if (label!==null) history.replaceState(null,'','#equipment');
   const name=view(), [tab,title,subtitle]=views[name];
+  document.body.dataset.view=name;
+  $('#dashboard-theme')?.remove();
+  delete document.body.dataset.theme;
+  if(name==='overview') setupTheme();
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
   document.querySelectorAll('.rail a[href]').forEach(a=>{
@@ -182,8 +163,10 @@ function render(){
       empty:'This workspace began empty. Its equipment and repair records come from local entries.',
       unknown:'This older database has no saved origin label. It may include fictional starter records.'
     };
-    $('#subtitle').textContent=origins[data.initial_records] || origins.unknown;
+    $('#subtitle').textContent=(data.initial_records==='demo'?'Demo fleet':'Local workspace')+' · Updated '+data.as_of.slice(11);
+    $('#subtitle').title=origins[data.initial_records] || origins.unknown;
   }
+  if(name!=='overview') $('#subtitle').removeAttribute('title');
   $('#today').textContent=new Date(data.as_of).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
   $('#region-slot').innerHTML=regionSwitch();
   updateRecallBadge();
@@ -194,13 +177,14 @@ function render(){
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
     name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
-    name==='maintenance'?button('equipment','Add equipment','plus'):
+    name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
     showRecalls($('#view'));
     return;
   }
   $('#view').innerHTML=name==='overview'?overview():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
+  if(name==='overview') bindTrend(data.daily);
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
   observeSections();
@@ -305,7 +289,7 @@ function detail(id){
   modal(d.name,`<div class="details"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
 }
 let toastTimer;
 document.addEventListener('submit',async e=>{
@@ -359,6 +343,6 @@ refresh();
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
   if(document.hidden)return;
-  const busy=$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search'].includes(document.activeElement?.id);
+  const busy=$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);
