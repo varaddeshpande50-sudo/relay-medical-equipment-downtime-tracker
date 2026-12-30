@@ -22,6 +22,7 @@ document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.da
 const views = {
   overview:['Overview','Equipment overview','Monitor device availability, repairs, and lost working hours.'],
   equipment:['Equipment','Equipment register','Find a device, check its status, and review its fault history.'],
+  maintenance:['Maintenance','Preventive maintenance','Review service dates, log completed work and schedule the next visit.'],
   events:['Event log','Event log','Review fault reports and repair updates across the clinic.'],
   recalls:['Recalls','Recalls & safety alerts','Find out if a recall affects your equipment.'],
   guide:['Project guide','Project guide','Follow a report from the browser to the downtime calculation.']
@@ -76,6 +77,7 @@ function overview(){
   const alerts=recallData?.summary?.attention??data.recall_summary?.attention;
   return `${alerts?`<a class="callout recall-callout" href="#recalls"><span class="tile coral">${icon('tool')}</span><div><strong>${alerts} recall${alerts>1?'s':''} may affect your equipment</strong><p>Open Recalls to confirm whether your devices are included.</p></div><span class="link-btn">Review ${icon('arrow')}</span></a>`:''}
   ${!data.country?`<div class="callout"><span class="tile purple">${icon('clinic')}</span><div><strong>Turn on recall checks</strong><p>Choose your country so Relay can check your equipment against recalls and safety alerts.</p></div><a class="primary" href="#recalls">Set up</a></div>`:''}
+  ${serviceReminder()}
   <div class="metrics">
     ${metric('Total equipment',total,'Registered devices','device','purple')}
     ${metric('Available',available,'Ready for service','check','green')}
@@ -101,7 +103,7 @@ function updateResults(){
   const count=all.length;
   page=Math.min(page,Math.max(0,Math.ceil(count/20)-1));
   const part=all.slice(page*20,page*20+20);
-  const result=equipment?table(['Equipment','Location','Status',`Hours lost · ${days}d`,''],part.map(d=>`<tr><td>${asset(d)}</td><td>${esc(d.location)}</td><td>${badge(d.status,statusColor[d.status])}</td><td>${hours(d.minutes)} h</td><td><button class="link-btn" data-detail="${d.id}">History ${icon('arrow')}</button></td></tr>`),'No equipment matches this view.'):eventTable(part);
+  const result=equipment?table(['Equipment','Location','Status',`Hours lost · ${days}d`,''],part.map(d=>`<tr><td><button class="asset-button" data-detail="${d.id}">${asset(d)}</button></td><td>${esc(d.location)}</td><td>${badge(d.status,statusColor[d.status])}</td><td>${hours(d.minutes)} h</td><td><button class="link-btn" data-detail="${d.id}">History ${icon('arrow')}</button> <button class="link-btn" data-label="${d.id}">QR label</button></td></tr>`),'No equipment matches this view.'):eventTable(part);
   $('#results').innerHTML=`<div class="panel">${result}${count>20?`<div class="pager"><button data-page="-1" ${page===0?'disabled':''}>Previous</button><span>${page*20+1}–${Math.min(count,(page+1)*20)} of ${count}</span><button data-page="1" ${(page+1)*20>=count?'disabled':''}>Next</button></div>`:''}</div>`;
 }
 function guide(){
@@ -164,6 +166,8 @@ function observeSections() {
   });
 }
 function render(){
+  const label = data && location.hash.startsWith('#asset/') ? location.hash.slice(7) : null;
+  if (label!==null) history.replaceState(null,'','#equipment');
   const name=view(), [tab,title,subtitle]=views[name];
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
@@ -183,18 +187,28 @@ function render(){
   $('#today').textContent=new Date(data.as_of).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
   $('#region-slot').innerHTML=regionSwitch();
   updateRecallBadge();
+  const maintenance = $('nav a[href="#maintenance"]');
+  maintenance.querySelector('.nav-count')?.remove();
+  const count = data.equipment.filter(needsService).length;
+  if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Service reminders">${count}</span>`);
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
-    name==='equipment'?period()+button('equipment','Add equipment','plus'):
+    name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
+    name==='maintenance'?button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
     showRecalls($('#view'));
     return;
   }
-  $('#view').innerHTML=name==='overview'?overview():name==='guide'?guide():listPage();
+  $('#view').innerHTML=name==='overview'?overview():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
   observeSections();
+  if (label!==null){
+    const found = findLabel(label);
+    if (found) detail(found.id);
+    else modal('Unknown label','<p class="empty">This label does not belong to this workspace.</p>');
+  }
 }
 async function refresh(quiet=false){
   const ticket=++requestNumber;
@@ -210,6 +224,7 @@ async function refresh(quiet=false){
   }catch(e){if(ticket===requestNumber){$('#error').textContent=`${e.message} Refresh to try again.`;$('#error').hidden=false;}}
 }
 function modal(title,content){
+  $('#dialog').scrollTop=0;
   $('#dialog-title').textContent=title;$('#dialog-content').innerHTML=content;
   if(!$('#dialog').open)$('#dialog').showModal();
 }
@@ -290,7 +305,7 @@ function detail(id){
   modal(d.name,`<div class="details"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    <div>${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div><h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
 }
 let toastTimer;
 document.addEventListener('submit',async e=>{

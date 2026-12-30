@@ -36,6 +36,10 @@ Relay is a **local portfolio demo**, not a production clinical system. It has no
   - **Affects this device** records the decision and can take the device out of service, which logs a fault so the outage counts as downtime. **Not our device** dismisses the match. **Change** undoes either.
   - **India notices** (USA: **Manufacturer notices**) records CDSCO alerts and manufacturer field safety notices, since CDSCO publishes no data feed. Each notice is matched against every device and links to CDSCO and MvPI.
   - **Latest FDA recalls** shows the 30 newest US FDA device recalls, with search, class filter and an "only recalls that may reach India" filter.
+- **Maintenance → Schedule service** sets a due date for a device. Leave the repeat interval blank for a single visit, or set a number of calendar days between services. The default reminder starts seven days before the due date. Set it to zero to wait until the due date.
+- **Overview** and the **Maintenance** badge show in-app reminders while Relay is open. Maintenance lists overdue devices first. Use **Edit plan** to change or cancel reminders and **Log service** to record the completion date and work performed. Repeating plans count from the actual completion date. Logging service leaves any open faults and downtime unchanged. Open a device's history to see its service records.
+- **Equipment → QR label** previews a printable label with the device name, asset tag and a short code. **Save QR (SVG)** downloads the QR image alone. The link contains a random equipment code and the local server address. All label generation happens locally.
+- **Equipment → Scan QR** opens the device's repair and service history. On the computer running Relay, use a USB scanner, paste the scanned link, type the printed code or choose **Use camera** if your browser supports QR detection. Camera frames stay on the device. A phone opening a loopback link cannot reach a different computer. If you change the port, print a new label for direct links. The in-app scanner and printed code still work with the same database.
 - **Equipment → Add equipment** creates a device with a unique asset tag. Two devices can share a model name.
 - **Report a problem** records when a device went out of service and what is wrong with it. A device may have several open reports.
 - **Update repair** (Event log) lets you choose a report, record progress, or mark it restored. **Mark fixed** on the alert or status board does the same in one step. Each update stays in that report's history.
@@ -46,7 +50,7 @@ Relay is a **local portfolio demo**, not a production clinical system. It has no
 
 Dashboard cards and guide sections ease into view as you scroll. The interface follows your device's reduced-motion setting: the status bar stops scrolling (swipe it instead) and nothing flashes.
 
-First launch creates eight fictional devices and sample events in `data/clinic.sqlite3`. Restarting the app reopens the same file. To practice with a separate, empty database, use a new filename:
+First launch creates eight fictional devices, three example service plans and sample events in `data/clinic.sqlite3`. Restarting the app reopens the same file. Existing databases receive stable equipment codes on startup and keep their records without adding example service plans. To practice with a separate, empty database, use a new filename:
 
 ```sh
 python app.py --empty --db data/practice.sqlite3 --port 8767
@@ -87,6 +91,9 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 | --- | --- |
 | `static/index.html` | Page structure, navigation, and the shared dialog |
 | `static/style.css` | Responsive cards, tables, and chart layout |
+| `static/equipment.js` | Maintenance controls, QR labels and local scanning |
+| `maintenance.py` | Reminder dates, recurring plans and service history |
+| `labels.py` | Offline QR generation for local equipment links |
 | `static/ui.js` | Forms, JSON requests, filtering, charts, and detail views |
 | `app.py` | HTTP routing, validation, transactions, and dashboard queries |
 | `clinic.py` | Weekly schedule validation and audited timestamp corrections |

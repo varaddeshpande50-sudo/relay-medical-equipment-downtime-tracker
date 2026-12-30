@@ -1524,3 +1524,50 @@ nav a.active, .guide-link.active { background: #fff; color: #33238a; box-shadow:
   .board-grid { grid-template-columns: 1fr 1fr; padding: 14px; gap: 8px; }
   #pop-alert { top: auto; bottom: 16px; right: 15px; }
 }
+
+/* Service schedule and printable equipment labels */
+.service-reminder { margin-bottom: 16px; }
+.service-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.service-counts .badge { padding: 7px 12px; font-size: 13px; }
+.service-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(210px,.9fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+}
+.service-row + .service-row { border-top: 1px solid var(--line); }
+.service-row small { display: block; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.service-row .asset-button { text-align: left; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.service-row strong { font-size: 13px; }
+.service-row .tile-actions { justify-content: flex-end; }
+.service-details { display: grid; gap: 10px; padding: 14px; border-radius: 10px; background: #f6f5ff; }
+.service-details summary { color: var(--purple); font-weight: 600; }
+#service-form p, .qr-label, #dialog-title { overflow-wrap: anywhere; }
+#scan-form video { width: 100%; border-radius: 10px; }
+#scan-form [hidden] { display: none; }
+.qr-label { display: grid; justify-items: center; text-align: center; color: black; background: white; padding: 16px; border: 1px dashed #bbb; border-radius: 12px; }
+.qr-label img { width: min(222px,100%); height: auto; }
+.qr-label code { margin-top: 6px; font-size: 14px; letter-spacing: 1px; background: none; }
+@media (max-width: 1120px) {
+  .service-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .service-row .tile-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 820px) {
+  .rail { flex-wrap: wrap; }
+  nav { flex-wrap: wrap; }
+  nav a { font-size: 12px; }
+}
+@media (max-width: 620px) {
+  .rail nav { order: 3; width: 100%; }
+  .service-row { grid-template-columns: minmax(0,1fr); gap: 10px; padding: 16px; }
+}
+@media print {
+  body:has(dialog[open] .qr-label) > :not(dialog), dialog:has(.qr-label) .dialog-head,
+  .details:has(.qr-label) > :not(.qr-label) { display: none !important; }
+  dialog:has(.qr-label) { position: static; margin: 0; border: none; box-shadow: none; max-height: none; width: 76mm; }
+  dialog:has(.qr-label)::backdrop { background: transparent; }
+  .details:has(.qr-label) { padding: 0; }
+  .qr-label { break-inside: avoid; }
+  .qr-label img { width: 45mm; }
+}

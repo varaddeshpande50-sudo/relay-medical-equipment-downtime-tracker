@@ -7,9 +7,11 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from app import connect, create_app, dashboard, initialize
 from downtime import working_minutes
+from labels import qr_svg, qr_matrix
 import recalls
 
 dt = datetime.fromisoformat
@@ -123,6 +125,101 @@ class AppTests(unittest.TestCase):
         self.assertEqual(status, '400 Bad Request')
         self.assertNotIn('Content-Disposition', headers)
         self.assertIn('error', json.loads(body))
+
+    def service(self, action='save', plan_id=None, **fields):
+        return self.call('/api/maintenance', dict(equipment_id=1, action=action,
+                                                  plan_id=plan_id, **fields))[0]
+
+    def test_reminder_boundaries_edit_and_cancel(self):
+        self.device('A')
+        version = None
+        for due, state in [('2024-04-09', 'Scheduled'), ('2024-04-08', 'Due soon'),
+                           ('2024-04-01', 'Due today'), ('2024-03-31', 'Overdue')]:
+            self.assertEqual(self.service(plan_id=version, due_on=due, remind_days=7), 201)
+            plan = self.snapshot()['equipment'][0]['plan']
+            self.assertEqual(plan['state'], state)
+            self.assertNotEqual(plan['id'], version)
+            version = plan['id']
+        self.assertEqual(self.service('cancel', version), 201)
+        self.assertIsNone(self.snapshot()['equipment'][0]['plan'])
+
+    def test_recurring_service_preserves_fault_and_rejects_stale_form(self):
+        self.device('A')
+        self.fault(1, '09:00')
+        self.assertEqual(self.service(due_on='2024-03-30', remind_days=0, repeat_days=30), 201)
+        version = self.snapshot()['equipment'][0]['plan']['id']
+        for expected in (201, 400):
+            self.assertEqual(self.service('complete', version, completed_on='2024-04-01',
+                                          note='  Inspected  '), expected)
+        initialize(self.path)
+        device = self.snapshot()['equipment'][0]
+        self.assertEqual((device['status'], device['minutes']), ('Out of service', 420))
+        self.assertEqual(device['plan']['due_on'], '2024-05-01')
+        self.assertEqual(device['plan']['remind_days'], 0)
+        self.assertEqual(len(device['services']), 1)
+        self.assertEqual(device['services'][0]['note'], 'Inspected')
+        self.assertEqual(device['services'][0]['due_on'], '2024-03-30')
+        self.assertEqual(self.service('cancel', version), 400)
+        self.assertEqual(self.service('complete', device['plan']['id'], completed_on='2024-03-29'), 400)
+        self.assertEqual(self.service('cancel', device['plan']['id']), 201)
+        self.assertEqual(len(self.snapshot()['equipment'][0]['services']), 1)
+
+    def test_one_time_plan_and_invalid_input(self):
+        self.assertEqual(self.service(due_on='2024-04-01', remind_days=7), 400)
+        self.device('A')
+        self.device('B')
+        for changes in [dict(due_on='2024-02-30'), dict(remind_days=-1), dict(remind_days=True),
+                        dict(repeat_days=0), dict(repeat_days='30'), dict(repeat_days=3651)]:
+            fields = dict(due_on='2024-04-01', remind_days=7)
+            self.assertEqual(self.service(**(fields | changes)), 400)
+        self.assertEqual(self.service(**fields), 201)
+        version = self.snapshot()['equipment'][0]['plan']['id']
+        self.assertEqual(self.service('complete', version, completed_on='9999-01-01'), 400)
+        self.assertEqual(self.service('complete', version, completed_on='2024-04-01', note='a'*501), 400)
+        self.assertEqual(self.service('complete', version, completed_on='2024-04-01'), 201)
+        first, second = self.snapshot()['equipment']
+        self.assertIsNone(first['plan'])
+        self.assertEqual(len(first['services']), 1)
+        self.assertEqual(second['services'], [])
+
+    def test_qr_against_reference_symbol(self):
+        # Independently encoded with ReportLab in byte mode, version 3-L, mask 0.
+        # Each number is one row with the leftmost module as the most significant bit.
+        expected = [
+            0x1fc4377f, 0x10486341, 0x1752225d, 0x1749345d, 0x1749b75d, 0x1047bb41,
+            0x1fd5557f, 0x0012bf00, 0x1df1c8c4, 0x19bb4ce9, 0x02f75d97, 0x091dfdea,
+            0x0946886b, 0x0b2e8c6d, 0x1be84c43, 0x0f1ecd9a, 0x0c6d8843, 0x06bb88e5,
+            0x10c7d1ab, 0x0e8d8eca, 0x11f64bf0, 0x00120d17, 0x1fd4835b, 0x105a2b18,
+            0x17510df8, 0x174b839b, 0x1757589d, 0x1055edba, 0x1fde4ddb,
+        ]
+        grid = qr_matrix('http://127.0.0.1:8765/#asset/0123456789ab')
+        self.assertEqual([''.join('1' if bit else '0' for bit in row) for row in grid],
+                         [f'{row:029b}' for row in expected])
+
+    def test_label_migration_and_local_link(self):
+        self.device('A')
+        with closing(connect(self.path)) as db, db:
+            db.execute('DROP TRIGGER assign_equipment_label')
+            db.execute('DROP TABLE equipment_labels')
+        initialize(self.path)
+        self.device('B')
+        codes = [d['label_code'] for d in self.snapshot()['equipment']]
+        self.assertNotEqual(*codes)
+        initialize(self.path)
+        self.assertEqual([d['label_code'] for d in self.snapshot()['equipment']], codes)
+        for code in [*codes, 'unknown']:
+            response = []
+            env = dict(REQUEST_METHOD='GET', PATH_INFO='/api/label.svg', QUERY_STRING='code='+code,
+                       SERVER_PORT='9876', HTTP_HOST='example.invalid')
+            body = b''.join(self.app(env, lambda status, headers: response.append((status, dict(headers)))))
+            status, headers = response[0]
+            if code == 'unknown':
+                self.assertEqual(status, '400 Bad Request')
+                continue
+            self.assertEqual(status, '200 OK')
+            self.assertEqual(headers['Content-Type'], 'image/svg+xml; charset=utf-8')
+            self.assertEqual(ElementTree.fromstring(body).get('viewBox'), '-4 -4 37 37')
+            self.assertEqual(body, qr_svg('http://127.0.0.1:9876/#asset/'+code))
 
     def test_two_faults_and_independent_devices(self):
         self.assertEqual(self.device('A'), 201)

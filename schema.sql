@@ -64,3 +64,31 @@ CREATE TABLE IF NOT EXISTS recall_reviews (
     reviewed_at TEXT NOT NULL,
     UNIQUE(source_key, equipment_id)
 );
+
+-- A label stays with one asset, even if a different database reuses its numeric ID.
+CREATE TABLE IF NOT EXISTS equipment_labels (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
+    code TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(6))))
+);
+CREATE TRIGGER IF NOT EXISTS assign_equipment_label AFTER INSERT ON equipment
+BEGIN
+    INSERT INTO equipment_labels(equipment_id) VALUES(NEW.id);
+END;
+INSERT INTO equipment_labels(equipment_id)
+    SELECT id FROM equipment WHERE id NOT IN (SELECT equipment_id FROM equipment_labels);
+
+-- Replace a plan on edit so a stale form cannot complete its replacement.
+CREATE TABLE IF NOT EXISTS service_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL UNIQUE REFERENCES equipment(id),
+    due_on TEXT NOT NULL,
+    repeat_days INTEGER CHECK(repeat_days BETWEEN 1 AND 3650),
+    remind_days INTEGER NOT NULL CHECK(remind_days BETWEEN 0 AND 365)
+);
+CREATE TABLE IF NOT EXISTS service_history (
+    id INTEGER PRIMARY KEY,
+    equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+    due_on TEXT NOT NULL,
+    completed_on TEXT NOT NULL,
+    note TEXT NOT NULL
+);

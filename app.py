@@ -15,11 +15,14 @@ from demo import seed
 from downtime import working_minutes
 from clinic import correct_time, parse_week, read_week, save_week
 import recalls
+from maintenance import read_service, update_service
+from labels import qr_svg
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
     '/': ('index.html', 'text/html'),
     '/style.css': ('style.css', 'text/css'),
+    '/equipment.js': ('equipment.js', 'text/javascript'),
     '/ui.js': ('ui.js', 'text/javascript'),
     '/recalls.js': ('recalls.js', 'text/javascript'),
     '/status.js': ('status.js', 'text/javascript'),
@@ -27,7 +30,7 @@ STATIC = {
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
 POST_ROUTES = ('/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
-               '/api/recall-reviews')
+               '/api/recall-reviews', '/api/maintenance')
 
 
 def connect(path):
@@ -62,7 +65,9 @@ def dashboard(db, days, now):
     for row in db.execute('SELECT * FROM time_corrections ORDER BY id'):
         corrections[row['fault_id']].append(dict(row))
     beginning = datetime.combine(now.date() - timedelta(days=days - 1), time.min)
-    devices = [dict(row) for row in db.execute('SELECT * FROM equipment ORDER BY id')]
+    devices = [dict(row) for row in db.execute('''SELECT e.*, l.code AS label_code FROM equipment e
+                                                 JOIN equipment_labels l ON l.equipment_id=e.id ORDER BY e.id''')]
+    read_service(db, devices, now.date())
     faults = [dict(row) for row in db.execute('SELECT * FROM faults ORDER BY started_at DESC,id DESC')]
     repairs = db.execute('SELECT * FROM repairs ORDER BY occurred_at,id').fetchall()
     history = defaultdict(list)
@@ -149,6 +154,9 @@ def record(db, route, data):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
     db.execute('BEGIN IMMEDIATE')
+    if route == '/api/maintenance':
+        update_service(db, data, datetime.now().date())
+        return
     if route == '/api/schedule':
         save_week(db, data)
         return
@@ -222,6 +230,15 @@ def create_app(path, fetch=recalls.fetch_json):
                 else:
                     result['recall_summary'] = cache.summary
                     body = json.dumps(result).encode()
+            elif method == 'GET' and route == '/api/label.svg':
+                code = parse_qs(env.get('QUERY_STRING', '')).get('code', [''])[0]
+                with closing(connect(path)) as db:
+                    if not db.execute('SELECT 1 FROM equipment_labels WHERE code=?', (code,)).fetchone():
+                        raise ValueError('Unknown equipment label.')
+                # Match the loopback address used by this local server, never a supplied Host header.
+                port = int(env['SERVER_PORT'])
+                body = qr_svg(f'http://127.0.0.1:{port}/#asset/{code}')
+                content_type = 'image/svg+xml'
             elif method == 'GET' and route == '/api/recalls':
                 fresh = parse_qs(env.get('QUERY_STRING', '')).get('refresh') == ['1']
                 with closing(connect(path)) as db:

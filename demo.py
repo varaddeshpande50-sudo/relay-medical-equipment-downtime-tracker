@@ -45,3 +45,9 @@ def seed(db, now):
         elif device == 2:
             db.execute('INSERT INTO repairs(fault_id,occurred_at,kind,note) VALUES(?,?,?,?)',
                        (fault, stamp(0, 10), 'progress', 'Replacement valve ordered'))
+
+    # Fictional examples only. Existing workspaces receive no invented service dates.
+    db.executemany('''INSERT INTO service_plans(equipment_id,due_on,repeat_days,remind_days)
+                      VALUES(?,?,?,7)''',
+                   [(device, (now.date() + timedelta(days=offset)).isoformat(), interval)
+                    for device, offset, interval in [(1, -2, 90), (4, 3, 60), (7, 24, None)]])
