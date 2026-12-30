@@ -48,7 +48,7 @@ document.addEventListener('click', event => {
 });
 
 function statusBoard(){
-  if (!data.equipment.length) return '';
+  if (!data.equipment.length) return document.body.classList.contains('wall')?'<section class="panel board"><p class="empty">No equipment yet.</p></section>':'';
   const down = new Map(downDevices().map(d => [d.id, d]));
   const order = {down:0, repair:1, up:2};
   const list = [...data.equipment].sort((a, b) => order[stateOf(a)] - order[stateOf(b)] || a.name.localeCompare(b.name));

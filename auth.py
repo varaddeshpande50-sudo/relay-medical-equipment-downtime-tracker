@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -125,7 +125,8 @@ def read_json(env):
     if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
         raise ValueError('Use application/json.')
     length = int(env.get('CONTENT_LENGTH') or 0)
-    if not 0 < length <= 131072:
+    limit = 5700000 if env.get('PATH_INFO') in ('/api/faults','/api/repairs','/api/calibration','/api/document') else 131072
+    if not 0 < length <= limit:
         raise ValueError('Request is empty or too large.')
     data = json.loads(env['wsgi.input'].read(length))
     if not isinstance(data,dict):
@@ -133,7 +134,7 @@ def read_json(env):
     return data
 
 
-def protect(app, path, connect, setup_code):
+def protect(app, path, connect, setup_code, https_host=None):
     client = os.getenv('RELAY_GOOGLE_CLIENT_ID','').strip()
     challenges = {}
     failures = deque()
@@ -151,7 +152,11 @@ def protect(app, path, connect, setup_code):
         def cookie(key, value, ttl):
             flags = '; Secure' if env.get('wsgi.url_scheme')=='https' else ''
             headers.append(('Set-Cookie', f'{key}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={ttl}{flags}'))
-        if host and not re.fullmatch(r'(localhost|127\.0\.0\.1)(:\d+)?',host.lower()):
+        if https_host:
+            if host != https_host:
+                return reply('403 Forbidden', error='Open the configured HTTPS address.')
+            env['wsgi.url_scheme']='https'
+        elif host and not re.fullmatch(r'(localhost|127\.0\.0\.1)(:\d+)?',host.lower()):
             return reply('403 Forbidden',error='Use localhost or 127.0.0.1.')
         if method=='POST' and (env.get('HTTP_X_RELAY')!='1' or
                 (env.get('HTTP_ORIGIN') and env['HTTP_ORIGIN']!=env.get('wsgi.url_scheme','http')+'://'+host)):

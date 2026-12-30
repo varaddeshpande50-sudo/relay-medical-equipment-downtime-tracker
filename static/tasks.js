@@ -13,29 +13,30 @@ function ownerField(owner){
 function workInfo(f){
   return `<p>${esc(ownerName(f))} ${f.overdue?badge('Overdue','coral'):''}
     ${f.deadline?'<br><small>Critical deadline · '+timestamp(f.deadline)+'</small>':''}</p>
-    ${canWrite()?`<button class="link-btn" data-assign="${f.id}">${f.owner?'Reassign':'Assign technician'}</button>`:''}`;
+    ${canWrite()&&!pendingReview(f)?`<button class="link-btn" data-assign="${f.id}">${f.owner?'Reassign':'Assign technician'}</button>`:''}`;
 }
 let taskFilter;
-function tasksPage(){
-  const open=data.faults.filter(f=>!f.closed);
+function tasksPage(mode='list'){
+  const open=data.faults.filter(f=>!f.closed||mode==='board');
   const priority=['Critical','High','Normal','Low'];
-  const filters={all:['All open',()=>true], free:['Unassigned',f=>!f.owner], late:['Overdue',f=>f.overdue]};
+  const filters={all:['All tasks',()=>true], free:['Unassigned',f=>!f.owner], late:['Overdue',f=>f.overdue]};
   if(account.role==='Technician') filters.mine=['My tasks',f=>f.owner===account.id];
   taskFilter ??= filters.mine?'mine':'all';
   const items=open.filter(filters[taskFilter][1]).sort((a,b)=>
     priority.indexOf(a.priority)-priority.indexOf(b.priority)||a.started_at.localeCompare(b.started_at));
-  return `<section class="panel work-panel"><div class="work-head">
+  const head=`<section class="panel work-panel"><div class="work-head">
     <div class="work-tabs">${Object.entries(filters).map(([key,[label,test]])=>
       `<button class="secondary small" data-queue="${key}" aria-pressed="${key===taskFilter}">${label} · ${open.filter(test).length}</button>`).join('')}</div>
     ${isAdmin()?'<button class="link-btn" id="policy">Critical alert settings</button>':''}</div>
-    <p class="muted">Critical faults are overdue after ${data.escalation.hours} elapsed hours. Highest priority appears first.</p>
-    ${items.map(f=>{
+    <p class="muted">Critical faults are overdue after ${data.escalation.hours} elapsed hours. ${mode==='list'?'Highest priority appears first.':'Open a card for details.'}</p>`;
+  if(mode!=='list')return head;
+  return head+`${items.map(f=>{
       const d=devices.get(f.equipment_id);
       return `<article class="work-row"><div><button class="tile-name" data-detail="${d.id}">${esc(d.name)}</button>
         <small>${esc(d.asset_tag)} · ${esc(d.location)}</small></div>
         <div>${priorityBadge(f.priority)} <b>#${f.id}</b><p>${esc(f.description)}</p><small>Opened ${timestamp(f.started_at)}</small></div>
-        <div>${workInfo(f)}</div>
-        ${canWrite()?`<button class="secondary small" data-action="repair" data-chosen="${f.id}">Update repair</button>`:''}</article>`;
+        <div>${workInfo(f)}${taskExtras(f)}</div>
+        ${canWrite()&&!pendingReview(f)?`<button class="secondary small" data-action="repair" data-chosen="${f.id}">Update repair</button>`:''}</article>`;
     }).join('')||'<p class="empty">No open faults in this group.</p>'}</section>`;
 }
 

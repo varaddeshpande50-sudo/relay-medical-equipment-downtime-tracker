@@ -9,7 +9,7 @@ function workflow(title,body,submit,route,build,after){
     const form=event.currentTarget, button=form.querySelector('[type=submit]');
     button.disabled=true;
     try {
-      await post(route,build(Object.fromEntries(new FormData(form))));
+      await post(route,await build(Object.fromEntries(new FormData(form))));
       if (form.isConnected) $('#dialog').close();
       if (['equipment/edit','retire'].includes(route)) recallData=null;
       await refresh();
@@ -31,15 +31,20 @@ function restoreForm(deviceId){
   const d=devices.get(deviceId);
   const open=data.faults.filter(f=>f.equipment_id===deviceId&&!f.closed);
   if (!open.length) { notify('This device has no open faults.'); return; }
+  if(!open.every(approveReady)){
+    modal('Review open reports',`<div class="details"><p>Each repair needs technician sign-off and admin approval. Only an admin can restore this device.</p>
+      ${open.map(f=>`<article><b>#${f.id} · ${esc(f.description)}</b>${taskExtras(f)}</article>`).join('')}</div>`);return;
+  }
+  const review_ids=Object.fromEntries(open.map(f=>[f.id,pendingReview(f)?.id]));
   workflow('Mark device as fixed',`<p><strong>${esc(d.name)} · ${esc(d.asset_tag)}</strong></p>
     <div class="restore-list">${open.map(f=>`<article>${priorityBadge(f.priority)} <b>#${f.id}</b>
-      <p>${esc(f.description)}</p><small>${timestamp(f.started_at)}</small></article>`).join('')}</div>
+      <p>${esc(f.description)}</p><small>${timestamp(f.started_at)}</small>${reviewNotes(f)}</article>`).join('')}</div>
     <p>To close just one report, use Update repair instead.</p>
-    <label>Restored at<input type="datetime-local" name="timestamp" required value="${data.as_of}"></label>
+    <label>Restored at<input type="datetime-local" name="timestamp" required value="${localMinute()}"></label>
     ${costInput()}
     <label>What was fixed?<textarea name="note" required maxlength="500"></textarea></label>
     <label class="check-row"><input type="checkbox" required> I confirm all ${open.length} listed reports are resolved.</label>`,
-    'Restore device','restore',values=>({...values,equipment_id:d.id,fault_ids:open.map(f=>f.id)}));
+    'Restore device','restore',values=>({...values,equipment_id:d.id,review_ids,fault_ids:open.map(f=>f.id)}));
 }
 
 function reliabilityBlock(d){

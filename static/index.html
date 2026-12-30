@@ -9,6 +9,9 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/field.js" defer></script>
+  <script src="/studio.js" defer></script>
   <script src="/access.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/recalls.js" defer></script>
@@ -25,11 +28,14 @@
   <section id="gate">Opening Relay…</section>
   <aside class="rail">
     <a href="#overview" class="brand" aria-label="Relay overview"><span class="logo" data-icon="pulse"></span>Relay</a>
-    <button class="workspace" id="account"><span class="clinic-icon" data-icon="clinic"></span>
+    <button class="workspace" id="account" aria-label="Account"><span class="clinic-icon" data-icon="clinic"></span>
       <span>Account <small id="identity"></small></span></button>
     <nav aria-label="Workspace">
       <a href="#overview"><span data-icon="overview"></span>Overview</a>
       <a href="#tasks"><span data-icon="tool"></span>Tasks</a>
+      <a href="#insights"><span data-icon="layers"></span>Insights</a>
+      <a href="#supplies"><span data-icon="box"></span>Spare parts</a>
+      <a href="#calibration"><span data-icon="check"></span>Calibration</a>
       <a href="#costs"><span data-icon="layers"></span>Costs &amp; coverage</a>
       <a href="#equipment"><span data-icon="device"></span>Equipment</a>
       <a href="#maintenance"><span data-icon="calendar"></span>Maintenance</a>
@@ -41,7 +47,11 @@
     </div>
   </aside>
   <main>
-    <div class="topline"><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="theme-slot"></div><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
+    <div class="topline"><div class="tools">
+      <button class="icon-button" aria-label="Toggle sidebar" title="Toggle sidebar" data-tool="collapse">☰</button>
+      <button class="secondary small" data-tool="search" title="Search Relay (Ctrl K)">Search</button>
+      <button class="link-btn" id="outbox">Outbox</button>
+      </div><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="theme-slot"></div><div id="region-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
     <div class="content">
       <div id="down-alert"></div>
       <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>
@@ -52,6 +62,9 @@
   <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon-button" id="dismiss" aria-label="Close dialog"><span data-icon="x"></span></button></div>
     <div id="dialog-content"></div>
   </dialog>
+  <div id="mobile-nav"><a href="#overview">Home</a><a href="#tasks">Tasks</a><a href="#equipment">Devices</a>
+    <button data-tool="search">Search</button><button data-tool="more">More</button></div>
+  <button id="wall-exit" data-tool="wall" class="secondary small">Exit full screen</button>
   <div id="toast" role="status" hidden></div>
 </body>
 </html>

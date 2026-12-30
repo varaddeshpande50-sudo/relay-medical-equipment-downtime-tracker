@@ -36,6 +36,8 @@ async function startRelay(){
     $('#identity').textContent=account.name+' · '+account.role;
     $('#account').onclick=accountPanel;
     await refresh();
+    if(canWrite()&&data)syncQueue();
+    document.querySelectorAll('.rail nav a').forEach(a=>{a.title=a.textContent;a.setAttribute('aria-label',a.title);});
   } catch(e) {
     gate.textContent=e.message+' Reload to try again.';
   }
@@ -72,6 +74,9 @@ function showLogin({setup,client,nonce}){
   if (!client){
     help.textContent='Continue with Google is off. See the setup guide to enable it.';
     return;
+  }
+  if(location.protocol==='https:'&&location.hostname!=='localhost'){
+    help.textContent='Use your Relay password on the private network.';return;
   }
   if (location.hostname!=='localhost'){
     const a=document.createElement('a');

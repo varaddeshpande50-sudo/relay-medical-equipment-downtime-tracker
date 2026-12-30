@@ -3,6 +3,10 @@ import argparse
 import secrets
 import auth
 import operations
+import ssl
+import re
+import workshop
+import insights
 import backups
 import jobs
 import dispatch
@@ -24,10 +28,13 @@ from clinic import correct_time, parse_week, read_week, save_week
 import recalls
 from maintenance import read_service, update_service
 from labels import qr_svg
-from mobile import phone_server
+from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/studio.js': ('studio.js','text/javascript'),
+    '/field.js': ('field.js','text/javascript'),
+    '/studio.css': ('studio.css','text/css'),
     '/': ('index.html', 'text/html'),
     '/style.css': ('style.css', 'text/css'),
     '/access.js': ('access.js', 'text/javascript'),
@@ -42,7 +49,7 @@ STATIC = {
     '/status.js': ('status.js', 'text/javascript'),
 }
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
-POST_ROUTES = ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
+POST_ROUTES = tuple('/api/'+name for name in workshop.ACTIONS) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
                '/api/recall-reviews', '/api/maintenance', '/api/restore', '/api/holidays',
@@ -116,6 +123,10 @@ def dashboard(db, days, now):
             events.append(dict(device=device, fault=fault['id'], kind=r['kind'], stamp=r['occurred_at'],
                                note=r['note'], sequence=r['id']))
     staff, rules = dispatch.enrich(db, devices, faults, beginning, now)
+    shop = workshop.enrich(db,devices,faults,now)
+    for f in faults:
+        if not f['closed'] and f['stage']!='New':
+            in_repair.add(f['equipment_id'])
     daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
     capacity = working_minutes([(beginning,now)],beginning,now,shifts,holidays=holidays)
     retired = []
@@ -131,12 +142,13 @@ def dashboard(db, days, now):
         if retired_at:
             device['status']='Retired'
             retired.append(device)
+    groups = insights.summarize(devices,intervals,beginning,now,shifts,holidays)
     devices = [d for d in devices if not d['retired_at']]
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
     origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
     country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
     counts = Counter(d['status'] for d in devices)
-    return dict(equipment=devices, retired=retired, holidays=closures,
+    return dict(equipment=devices, retired=retired, holidays=closures, shop=shop, departments=groups,
                 counts=dict(available=counts['Available'], down=counts['Out of service'],
                             repair=counts['In repair'],unavailable=counts['Out of service']+counts['In repair']), faults=faults, events=events, days=days,
                 daily=[dict(date=day.isoformat(), minutes=value) for day, value in daily.items()],
@@ -192,9 +204,11 @@ def event_time(data):
     return stamp.isoformat(timespec='minutes')
 
 
-def record(db, route, data):
+def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
+    if route[5:] in workshop.ACTIONS:
+        return workshop.change(db,route[5:],data,user)
     if route in ('/api/maintenance','/api/faults','/api/recall-reviews'):
         operations.active(db,data.get('equipment_id'))
     if route == '/api/cost':
@@ -206,6 +220,7 @@ def record(db, route, data):
     if route == '/api/escalation':
         return dispatch.set_policy(db, data)
     if route=='/api/restore':
+        workshop.approve(db,data.get('fault_ids'),user,data)
         operations.restore(db,data,event_time(data),field(data,'note',500))
         return dispatch.add_cost(db, data)
     if route=='/api/holidays':
@@ -256,6 +271,9 @@ def record(db, route, data):
             raise ValueError('Choose an existing device.')
         fid = db.execute('INSERT INTO faults(equipment_id,started_at,description,priority) VALUES(?,?,?,?)',
                          (device, stamp, note, priority)).lastrowid
+        if data.get('photo'):
+            workshop.attach(db,device,user['id'],'photo',data['photo'],fid)
+        data['fault_id']=fid
         if data.get('owner') is not None:
             dispatch.assign(db, fid, data['owner'])
         return
@@ -268,6 +286,13 @@ def record(db, route, data):
     kind = data.get('kind')
     if kind not in ('progress', 'restored'):
         raise ValueError('Choose a repair outcome.')
+    if kind=='restored':
+        workshop.approve(db,[fault_id],user,data)
+    else:
+        device = workshop.open_fault(db,fault_id)
+        workshop.set_stage(db,fault_id,'In progress')
+        if data.get('photo'):
+            workshop.attach(db,device,user['id'],'photo',data['photo'],fault_id)
     last = db.execute('SELECT MAX(occurred_at) FROM repairs WHERE fault_id=?', (fault_id,)).fetchone()[0]
     if stamp < (last or fault['started_at']):
         raise ValueError('The update must be at or after the latest event for this fault.')
@@ -292,6 +317,8 @@ AUDIT_ACTIONS = {
 
 def audit_action(route, data):
     # The server chooses the action label. Never log passwords, PINs or free-form notes.
+    if route[5:] in workshop.ACTIONS:
+        return workshop.ACTIONS[route[5:]]
     if route == '/api/team':
         return 'Added user' if data['action'] == 'add' else 'Edited access'
     if route == '/api/holidays':
@@ -304,13 +331,15 @@ def audit_action(route, data):
 
 def audit_target(db,route,data):
     parts = []
-    if route in ('/api/equipment','/api/faults','/api/notices'):
+    if route in ('/api/equipment','/api/notices'):
         parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
     for key in ('equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
-                'repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
+                'stage','sku','part_id','quantity','solo','due','department','review_id','repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
                 'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
         if key in data:
             parts.append(f'{key}={data[key]}')
+    if route=='/api/bulk-assign':
+        parts.append('Reports '+', '.join(str(item['id']) for item in data['items']))
     if route=='/api/equipment/details':
         parts.append('Devices '+', '.join(str(item['id']) for item in data['items']))
     if route=='/api/schedule':
@@ -318,7 +347,7 @@ def audit_target(db,route,data):
     return ' · '.join(parts)
 
 
-def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None, manager=None):
+def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None, manager=None, https_host=None):
     manager = manager or backups.Backups(path)
     cache = recalls.FDACache(fetch)
 
@@ -369,9 +398,22 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                                 WHERE sent_at IS NULL AND f.priority='Critical' AND u.enabled=1
                                 AND (u.role='Admin' OR o.user_id=u.id)
                                 AND NOT EXISTS (SELECT 1 FROM repairs WHERE fault_id=f.id AND kind='restored')''').fetchone()[0]
+                    result['workspace'] = manager.folder.name
+                    result['secure_url'] = 'https://'+https_host if https_host else None
                     result['mobile_url'] = mobile_url
                     result['recall_summary'] = cache.summary
                     body = json.dumps(result).encode()
+            elif method == 'GET' and route == '/api/file':
+                did=int(parse_qs(env.get('QUERY_STRING','')).get('id',['0'])[0])
+                with closing(connect(path)) as db:
+                    doc=db.execute('SELECT category,mime,payload FROM documents WHERE id=?',(did,)).fetchone()
+                if not doc:
+                    raise ValueError('Unknown attachment.')
+                ext={'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'}[doc['mime']]
+                body=doc['payload']
+                content_type='application/octet-stream'
+                headers.extend([('Content-Disposition',f'attachment; filename="relay-{doc["category"]}-{did}.{ext}"'),
+                                ('X-Content-Type-Options','nosniff')])
             elif method == 'GET' and route == '/api/backups':
                 name = parse_qs(env.get('QUERY_STRING', '')).get('name', [None])[0]
                 body = json.dumps(manager.preview(name)).encode()
@@ -383,6 +425,8 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                 # Only configured destinations can be encoded, never the request's Host header.
                 link = (f'{mobile_url}/d/{code}' if mobile_url else
                         f"http://127.0.0.1:{int(env['SERVER_PORT'])}/#asset/{code}")
+                if https_host:
+                    link=f'https://{https_host}/#asset/{code}'
                 body = qr_svg(link)
                 content_type = 'image/svg+xml'
             elif method == 'GET' and route == '/api/recalls':
@@ -413,9 +457,22 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         target = data.get('label')
                         result['pin'] = auth.phone_pass(db,env['relay.session'],target)
                     else:
-                        record(db, route, data)
-                        target = audit_target(db,route,data)
-                    auth.audit(db, actor, audit_action(route, data), target)
+                        duplicate = False
+                        if route in ('/api/faults','/api/repairs') and 'reference' in data:
+                            ref=data['reference']
+                            if (not isinstance(ref,str) or not re.fullmatch('[a-zA-Z0-9-]{16,80}',ref)
+                                or data.get('workspace')!=manager.folder.name or data.get('actor')!=actor):
+                                raise ValueError('Sign in with the original account and workspace to sync.')
+                            duplicate = not db.execute('INSERT OR IGNORE INTO offline_submissions VALUES(?,?)',
+                                                       (actor,ref)).rowcount
+                        if duplicate:
+                            result['duplicate']=True
+                            target='Already synced'
+                        else:
+                            record(db, route, data, env['relay.user'])
+                            target = audit_target(db,route,data)
+                    if not result.get('duplicate'):
+                        auth.audit(db, actor, audit_action(route, data), target)
                 if route in ('/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None
                 status, body = '201 Created', json.dumps(result).encode()
@@ -427,13 +484,13 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             status, body = '503 Service Unavailable', b'{"error":"File unavailable. Check storage permissions and space."}'
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        if content_type != 'application/pdf':
+        if content_type not in ('application/pdf','application/octet-stream'):
             content_type += '; charset=utf-8'
         headers.extend([('Content-Type', content_type),
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
         start_response(status, headers)
         return [body]
-    return auth.protect(application,path,connect,setup_code)
+    return auth.protect(application,path,connect,setup_code,https_host)
 
 
 if __name__ == '__main__':
@@ -446,7 +503,12 @@ if __name__ == '__main__':
     parser.add_argument('--mobile-port', type=int, default=8766, help='Separate phone viewer port')
     parser.add_argument('--backup-dir', type=Path, help='Folder for daily and manual snapshots')
     parser.add_argument('--restore', type=Path, help='Recover a backup to a new --db file, then exit')
+    parser.add_argument('--https-ip', help='Serve the signed-in app on this private IPv4 address over HTTPS')
+    parser.add_argument('--cert', help='Trusted PEM certificate chain for that IP')
+    parser.add_argument('--key', help='Private key PEM path')
     args = parser.parse_args()
+    if args.https_ip and (not args.cert or not args.key or args.mobile or not args.port):
+        parser.error('Use --https-ip with --cert and --key, a fixed port, and without --mobile.')
     if args.restore:
         try:
             counts = backups.recover(args.restore, args.db)
@@ -461,10 +523,18 @@ if __name__ == '__main__':
             setup = secrets.token_urlsafe(12)
             print(f'First administrator setup code: {setup}', flush=True)
     try:
+        address = lan_address(args.https_ip) if args.https_ip else '127.0.0.1'
+        https_host = f'{address}:{args.port}' if args.https_ip else None
         manager = backups.Backups(args.db, args.backup_dir)
         with phone_server(args.db, args.mobile, args.mobile_port) as mobile_url:
-            with make_server('127.0.0.1', args.port, create_app(args.db, mobile_url=mobile_url,setup_code=setup,manager=manager)) as server:
-                print(f'Open http://localhost:{server.server_port}  (Ctrl+C to stop)', flush=True)
+            with make_server(address, args.port, create_app(args.db, mobile_url=mobile_url,setup_code=setup,manager=manager,https_host=https_host)) as server:
+                url=f'http://localhost:{server.server_port}'
+                if https_host:
+                    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    ctx.load_cert_chain(args.cert,args.key)
+                    server.socket=ctx.wrap_socket(server.socket,server_side=True)
+                    url='https://'+https_host
+                print(f'Open {url}  (Ctrl+C to stop)', flush=True)
                 stop = jobs.start(manager, connect)
                 try:
                     server.serve_forever()

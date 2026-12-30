@@ -158,3 +158,42 @@ CREATE TABLE IF NOT EXISTS escalations (
     retry_after TEXT,
     PRIMARY KEY(fault_id,user_id)
 );
+
+CREATE TABLE IF NOT EXISTS stores (
+    id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
+    quantity INTEGER NOT NULL CHECK(quantity>=0), minimum INTEGER NOT NULL CHECK(minimum>=0)
+);
+CREATE TABLE IF NOT EXISTS movements (
+    id INTEGER PRIMARY KEY, part_id INTEGER NOT NULL REFERENCES stores(id),
+    fault_id INTEGER REFERENCES faults(id), delta INTEGER NOT NULL, actor INTEGER NOT NULL REFERENCES users(id),
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+    fault_id INTEGER REFERENCES faults(id), category TEXT NOT NULL, mime TEXT NOT NULL,
+    payload BLOB NOT NULL, author INTEGER NOT NULL REFERENCES users(id),
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS calibrations (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+    completed TEXT, due TEXT NOT NULL, reminder INTEGER NOT NULL,
+    certificate INTEGER REFERENCES documents(id), note TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS asset_profiles (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id), department TEXT NOT NULL,
+    purchased TEXT, paid INTEGER, replacement INTEGER, guide TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS work_stages (
+    fault_id INTEGER PRIMARY KEY REFERENCES faults(id), stage TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signoffs (
+    id INTEGER PRIMARY KEY, fault_id INTEGER NOT NULL REFERENCES faults(id),
+    technician INTEGER NOT NULL REFERENCES users(id), summary TEXT NOT NULL,
+    submitted TEXT NOT NULL DEFAULT(datetime('now','localtime')),
+    decision TEXT, reviewer INTEGER REFERENCES users(id), reason TEXT, reviewed TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pending_review ON signoffs(fault_id) WHERE decision IS NULL;
+CREATE TABLE IF NOT EXISTS offline_submissions (
+    actor INTEGER NOT NULL REFERENCES users(id), reference TEXT NOT NULL,
+    PRIMARY KEY (actor,reference)
+);

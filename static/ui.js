@@ -20,6 +20,9 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  insights:['Insights','Equipment insights','Review downtime, repair costs and department trends.'],
+  supplies:['Spare parts','Spare parts','Monitor stock levels and supplies used for each repair.'],
+  calibration:['Calibration','Calibration register','Track upcoming dates, completed calibrations and certificates.'],
   tasks:['Tasks','Repair tasks','Assign open faults, follow deadlines and record repair progress.'],
   costs:['Costs & coverage','Costs & coverage','Compare repair costs, recurring outages and upcoming renewals.'],
   overview:['Overview','Equipment overview','Monitor device availability, repairs, and lost working hours.'],
@@ -152,7 +155,7 @@ function render(){
 
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
-  document.querySelectorAll('.rail a[href]').forEach(a=>{
+  document.querySelectorAll('.rail a[href],#mobile-nav a').forEach(a=>{
     const active=a.getAttribute('href')===`#${name}`&&!a.classList.contains('brand');
     a.classList.toggle('active',active); if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   });
@@ -180,7 +183,7 @@ function render(){
   if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Service reminders">${count}</span>`);
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
-    name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
+    name==='insights'?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
     name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
     name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
@@ -188,8 +191,11 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?tasksPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
-  if(name==='overview') bindTrend(data.daily);
+  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
+  if(name==='overview'){
+    setDashboard();
+    if($('#trend-day'))bindTrend(data.daily);
+  }
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
   observeSections();
@@ -208,6 +214,12 @@ async function refresh(quiet=false){
     if(ticket!==requestNumber)return;
     data=latest; devices=new Map([...data.equipment,...data.retired].map(d=>[d.id,d]));
     $('#error').hidden=true;
+    if(preference('dense',false)===true)document.body.classList.add('dense');
+    if(taskFilter==null){
+      const saved=preference('queue',null);
+      if(['all','late','free'].includes(saved)||(account.role==='Technician'&&saved==='mine'))taskFilter=saved;
+      if(preference('compact',false)===true)document.body.classList.add('compact');
+    }
     if(quiet)renderLiveStatus(); else render();
     if(data.country&&!recallData&&!recallLoading)loadRecalls();
   }catch(e){if(ticket===requestNumber){$('#error').textContent=`${e.message} Refresh to try again.`;$('#error').hidden=false;}}
@@ -278,7 +290,7 @@ function faultHistory(fault){
     ${!fault.closed&&canWrite()?`<button class="link-btn" data-priority="${fault.id}">Change priority</button>`:''}
     <h3>${esc(fault.description)}</h3>${fault.closed?'':workInfo(fault)}<p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
     ${changes?`<h4>Time corrections</h4><ul>${changes}</ul>`:''}
-    ${fault.closed?'':`<button class="link-btn" data-action="repair" data-chosen="${fault.id}">Add repair update ${icon('arrow')}</button>`}</article>`;
+    ${taskExtras(fault)}${fault.closed||pendingReview(fault)?'':`<button class="link-btn" data-action="repair" data-chosen="${fault.id}">Add repair update ${icon('arrow')}</button>`}</article>`;
 }
 function form(action, chosen){
   let fields,title;
@@ -289,7 +301,7 @@ function form(action, chosen){
       [['manufacturer','Manufacturer','e.g. Philips'],['model','Model','e.g. MX450']].map(([n,l,p])=>`<label>${l}<input name="${n}" maxlength="80" placeholder="${p}" ${n==='manufacturer'?'list="makers"':''}></label>`).join('')+
       `</div><label>Serial number<input name="serial_number" maxlength="80" placeholder="Optional"></label><datalist id="makers">${MAKERS.map(m=>`<option value="${m}">`).join('')}</datalist>`;
   }else{
-    const repair=action==='repair', items=repair?data.faults.filter(f=>!f.closed):data.equipment;
+    const repair=action==='repair', items=repair?data.faults.filter(f=>!f.closed&&!pendingReview(f)):data.equipment;
     title=repair?'Update repair':'Report a problem';
     if(!items.length){
       modal(title,`<div class="details"><p>${repair?'There are no open faults to update.':'Add your first device before recording a fault.'}</p>${repair?'':button('equipment','Add equipment','plus')}</div>`);return;
@@ -298,13 +310,14 @@ function form(action, chosen){
       const d=repair?devices.get(item.equipment_id):item;
       return `<option value="${item.id}" ${item.id===chosen?'selected':''}>${esc(d.name)} · ${esc(d.asset_tag)}${repair?' · '+item.priority+' #'+item.id+' '+esc(item.description):''}</option>`;
     }).join('');
-    const now=data.as_of;
+    const now=localMinute();
     fields=`<label>${repair?'Open fault report':'Equipment'}<select name="${repair?'fault_id':'equipment_id'}">${opts}</select></label>`+
-      (repair?'<label>Repair outcome<select name="kind"><option value="progress">In progress</option><option value="restored">Restored to service</option></select></label>':'')+
+      (repair?'<input type="hidden" name="kind" value="progress"><small>Record progress here. To finish, open Tasks and sign off or review the repair.</small>':'')+
       `<label>${repair?'Update time':'Out of service since'} (clinic local time)<input type="datetime-local" name="timestamp" value="${now}" required></label>`+
-      (repair?costInput():priorityField()+ownerField())+noteField(repair?'What was done?':'What is wrong with it?');
+      (repair?costInput():priorityField()+ownerField())+noteField(repair?'What was done?':'What is wrong with it?')+
+      fileField('photo','Equipment photo (optional)')+'<small>Exclude people and patient information. Offline drafts are stored on this device.</small>';
   }
-  modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button></div></form>`);
+  modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button>${action==='equipment'?'':'<button class="secondary" type="submit" value="draft">Save offline</button>'}</div></form>`);
 }
 function detail(id){
   const d=devices.get(id), faults=data.faults.filter(f=>f.equipment_id===id);
@@ -314,7 +327,7 @@ function detail(id){
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
     ${registerActions(d)}${reliabilityBlock(d)}
-    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
 }
 let toastTimer;
 document.addEventListener('submit',async e=>{
@@ -328,16 +341,20 @@ document.addEventListener('submit',async e=>{
   }
   if('owner' in payload)payload.owner=payload.owner?Number(payload.owner):null;
   for(const key of ['equipment_id','fault_id','repair_id']) if(key in payload)payload[key]=Number(payload[key]);
-  const submit=f.querySelector('[type=submit]'); submit.disabled=true;
+  const actions=[...f.querySelectorAll('[type=submit]')]; actions.forEach(b=>b.disabled=true);
   try{
     const route={equipment:'equipment',fault:'faults',repair:'repairs',correction:'corrections',schedule:'schedule'}[action];
-    const response=await relayFetch(`/api/${route}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const result=await response.json();if(!response.ok)throw Error(result.error);
+    if(action==='fault'||action==='repair'){
+      payload.photo=await photoData(payload.photo);
+      if(!await sendField(route,payload,e.submitter?.value==='draft')){
+        $('#dialog').close();notify('Saved on this device. Sync from the Outbox or on reconnect.');return;
+      }
+    }else await post(route,payload);
     if(action==='equipment') recallData=null;
     $('#dialog').close(); $('#toast').textContent={equipment:'Device added',fault:'Problem reported. Device marked as down.',repair:'Repair update saved',schedule:'Working hours saved',correction:'Time corrected'}[action];
     $('#toast').hidden=false; clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,2600);await refresh();
   }catch(error){f.querySelector('.error').textContent=error.message;}
-  finally{submit.disabled=false;}
+  finally{actions.forEach(b=>b.disabled=false);}
 });
 document.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b)return;
@@ -369,7 +386,7 @@ startRelay();
 // Every 30 seconds: refresh device status so the summary stays current for all staff.
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
-  if(!account||document.hidden)return;
+  if(!account||document.hidden||!navigator.onLine)return;
   const busy=$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

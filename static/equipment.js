@@ -135,10 +135,10 @@ function showLabel(d){
   const src = '/api/label.svg?code='+code;
   modal('Equipment QR label', `<div class="details">
     <div class="qr-label"><strong>Relay · ${esc(d.asset_tag)}</strong>
-      <small>${data.mobile_url?'Phone · Same Wi-Fi':'Local computer'}</small>
+      <small>${data.secure_url?'Secure phone access':data.mobile_url?'Phone · Same Wi-Fi':'Local computer'}</small>
       <img src="${src}" alt="QR code for this device’s history">
       <b>${esc(d.name)}</b><code>${code.match(/.{4}/g).join(' ').toUpperCase()}</code></div>
-    ${data.mobile_url?`<p><strong>Phone access is on</strong> · ${esc(data.mobile_url)}<br>
+    ${data.secure_url?'<p>Scan and sign in over HTTPS to report a fault, attach photos or update a repair.</p>':data.mobile_url?`<p><strong>Phone access is on</strong> · ${esc(data.mobile_url)}<br>
       Scan with your phone’s camera on the same Wi-Fi. Use a one-time PIN for this device only. The phone view is read only.</p>
       <button class="secondary" data-phone="${code}">Get phone PIN</button><output aria-live="polite"></output>`:
       `<p><strong>Local label</strong> · Scan on this computer or enter the printed code.</p>
@@ -160,6 +160,8 @@ function showLabel(d){
 
 function findLabel(input){
   // Look up the identifier locally. Never navigate to a URL supplied by a scanner.
+  const prefix=data.secure_url?data.secure_url+'/#asset/':'';
+  if(prefix&&input.startsWith(prefix))input=input.slice(prefix.length);
   const code = input.trim().replace(/^http:\/\/(?:127\.0\.0\.1:\d+\/#asset|[0-9.]+:\d+\/d)\//i,'').replace(/[ -]/g,'').toLowerCase();
   return [...data.equipment,...data.retired].find(d=>d.label_code===code);
 }
