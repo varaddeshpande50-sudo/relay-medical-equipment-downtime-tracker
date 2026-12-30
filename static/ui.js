@@ -20,6 +20,8 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  tasks:['Tasks','Repair tasks','Assign open faults, follow deadlines and record repair progress.'],
+  costs:['Costs & coverage','Costs & coverage','Compare repair costs, recurring outages and upcoming renewals.'],
   overview:['Overview','Equipment overview','Monitor device availability, repairs, and lost working hours.'],
   equipment:['Equipment','Equipment register','Find a device, check its status, and review its fault history.'],
   maintenance:['Maintenance','Preventive maintenance','Review service dates, log completed work and schedule the next visit.'],
@@ -168,12 +170,17 @@ function render(){
   $('#today').textContent=new Date(data.as_of).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
   $('#region-slot').innerHTML=regionSwitch();
   updateRecallBadge();
+  const tasks = $('nav a[href="#tasks"]');
+  tasks.querySelector('.nav-count')?.remove();
+  const work = data.faults.filter(f=>!f.closed && (account.role==='Technician'?f.owner===account.id:f.overdue)).length;
+  if(work)tasks.insertAdjacentHTML('beforeend',`<span class="nav-count" title="${account.role==='Technician'?'My tasks':'Overdue critical faults'}">${work}</span>`);
   const maintenance = $('nav a[href="#maintenance"]');
   maintenance.querySelector('.nav-count')?.remove();
   const count = data.equipment.filter(needsService).length;
   if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Service reminders">${count}</span>`);
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
+    name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
     name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
     name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
@@ -181,7 +188,7 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  $('#view').innerHTML=name==='overview'?overview():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
+  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?tasksPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview') bindTrend(data.daily);
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
@@ -221,9 +228,26 @@ function scheduleForm(){
       <input type="time" aria-label="${name} closes" name="end-${day}" value="${pair?.[1]||'17:00'}" required ${disabled}></div>`;
   }).join('');
   modal('Clinic working hours', `<form class="form" data-form="schedule">
-    <p>Set one daytime shift per open day. Saving recalculates every reporting period, including past dates.</p>
+    <label>Effective from<input name="effective_on" type="date" required value="${data.as_of.slice(0,10)}"></label>
+    <p>Earlier dates keep their hours. Saving replaces any schedule on this date until the next change. Backdating revises affected reports.</p>
+    <details><summary>Schedule history and planned changes</summary>
+    ${[{week:data.schedule.baseline},...data.schedule.versions].map(v=>`<p><b>${v.effective_on?day(v.effective_on):'Original hours'}</b><br>${v.week.map((pair,i)=>pair?weekdayNames[i].slice(0,3)+' '+pair.join('–'):'').filter(Boolean).join(' · ')||'Closed all week'}</p>`).join('')}</details>
     ${rows}<p class="error" role="alert"></p><button class="primary" type="submit">Save hours</button></form>`);
-  $('#dialog form').dataset.previous = JSON.stringify(data.schedule.week);
+  const scheduleEditor=$('#dialog form');
+  const saved=data.schedule;
+  scheduleEditor.dataset.previous = JSON.stringify(saved.week);
+  scheduleEditor.dataset.versions = JSON.stringify(saved.versions);
+  scheduleEditor.elements.effective_on.onchange=event=>{
+    const version=saved.versions.filter(v=>v.effective_on<=event.target.value).at(-1);
+    (version?.week||saved.baseline).forEach((pair,i)=>{
+      scheduleEditor.elements['day-'+i].checked=!!pair;
+      ['start-','end-'].forEach((key,j)=>{
+        const input=scheduleEditor.elements[key+i];
+        input.disabled=!pair;
+        input.value=pair?.[j]||['09:00','17:00'][j];
+      });
+    });
+  };
 }
 
 function correctionForm(faultId, repairId){
@@ -242,7 +266,8 @@ function correctionForm(faultId, repairId){
 
 function faultHistory(fault){
   const correctButton = repair => `<button class="link-btn" data-correct="${fault.id}" ${repair?`data-repair="${repair.id}"`:''}>Correct time</button>`;
-  const updates = fault.updates.map(r => `<p>${badge(...types[r.kind])} ${esc(r.note)}<br>
+  const updates = fault.updates.map(r => `<p>${badge(...types[r.kind])} ${esc(r.note)} ${r.paise==null?'':' · '+rupees(r.paise)}
+    ${canWrite()&&!devices.get(fault.equipment_id).retired_at?`<button class="link-btn" data-cost-id="${r.id}" data-fid="${fault.id}">${r.paise==null?'Add cost':'Edit cost'}</button>`:''}<br>
     <small>${timestamp(r.occurred_at)}</small> ${correctButton(r)}</p>`).join('');
   const changes = fault.corrections.map(c => {
     const event = c.repair_id ? types[fault.updates.find(r=>r.id===c.repair_id).kind][0] : 'Fault reported';
@@ -251,7 +276,7 @@ function faultHistory(fault){
   }).join('');
   return `<article><small>Report #${fault.id} · ${fault.closed?'Closed':'Open'}</small> ${priorityBadge(fault.priority)}
     ${!fault.closed&&canWrite()?`<button class="link-btn" data-priority="${fault.id}">Change priority</button>`:''}
-    <h3>${esc(fault.description)}</h3><p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
+    <h3>${esc(fault.description)}</h3>${fault.closed?'':workInfo(fault)}<p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
     ${changes?`<h4>Time corrections</h4><ul>${changes}</ul>`:''}
     ${fault.closed?'':`<button class="link-btn" data-action="repair" data-chosen="${fault.id}">Add repair update ${icon('arrow')}</button>`}</article>`;
 }
@@ -277,7 +302,7 @@ function form(action, chosen){
     fields=`<label>${repair?'Open fault report':'Equipment'}<select name="${repair?'fault_id':'equipment_id'}">${opts}</select></label>`+
       (repair?'<label>Repair outcome<select name="kind"><option value="progress">In progress</option><option value="restored">Restored to service</option></select></label>':'')+
       `<label>${repair?'Update time':'Out of service since'} (clinic local time)<input type="datetime-local" name="timestamp" value="${now}" required></label>`+
-      (repair?'':priorityField())+noteField(repair?'What was done?':'What is wrong with it?');
+      (repair?costInput():priorityField()+ownerField())+noteField(repair?'What was done?':'What is wrong with it?');
   }
   modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button></div></form>`);
 }
@@ -289,7 +314,7 @@ function detail(id){
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
     ${registerActions(d)}${reliabilityBlock(d)}
-    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
 }
 let toastTimer;
 document.addEventListener('submit',async e=>{
@@ -299,8 +324,9 @@ document.addEventListener('submit',async e=>{
   if(action==='schedule'){
     const week=weekdayNames.map((_, day) => fields.has('day-'+day)
       ? [fields.get('start-'+day), fields.get('end-'+day)] : null);
-    payload={week,previous:JSON.parse(f.dataset.previous)};
+    payload={week,previous:JSON.parse(f.dataset.previous),versions:JSON.parse(f.dataset.versions),effective_on:fields.get('effective_on')};
   }
+  if('owner' in payload)payload.owner=payload.owner?Number(payload.owner):null;
   for(const key of ['equipment_id','fault_id','repair_id']) if(key in payload)payload[key]=Number(payload[key]);
   const submit=f.querySelector('[type=submit]'); submit.disabled=true;
   try{

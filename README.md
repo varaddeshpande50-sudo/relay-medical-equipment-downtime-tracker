@@ -2,7 +2,7 @@
 
 [![Relay tests](https://github.com/varaddeshpande50-sudo/relay-medical-equipment-downtime-tracker/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/varaddeshpande50-sudo/relay-medical-equipment-downtime-tracker/actions/workflows/tests.yml)
 
-Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. It also tracks potential recall matches for staff to review.
+Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. Teams can assign repairs, follow critical deadlines, compare repair spending and review upcoming warranty and contract renewals. Relay also flags potential recall matches for review.
 
 ## 33-second demo
 
@@ -30,8 +30,8 @@ Open [http://localhost:8765](http://localhost:8765). On Windows, use `py` for bo
 | Role | Access |
 | --- | --- |
 | Viewer | Read the dashboard, equipment history and recalls, download reports and request a phone PIN |
-| Technician | Viewer access plus equipment edits, fault priority and repairs, service plans, time corrections, notices and recall reviews |
-| Admin | Technician access plus user management, the activity log, retirement, clinic hours, holidays, recall region and notice deletion |
+| Technician | Viewer access plus technician assignment, repair costs, vendor and coverage edits, equipment edits, fault priority and repairs, service plans, time corrections, notices and recall reviews |
+| Admin | Technician access plus backup previews, manual snapshots, escalation settings, user management, the activity log, retirement, clinic hours, holidays, recall region and notice deletion |
 
 **Account → Activity log** shows the latest 300 actions with names, emails, local times and affected records. Actions before the upgrade have no account attribution.
 
@@ -68,6 +68,62 @@ Choose **Maintenance → Maintenance PDF** for the active fleet or **Equipment �
 
 The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 by default. Use `--mobile-port` to select another port. A change of Wi-Fi address or port requires new labels. The PIN is valid once for that device for five minutes. A replacement PIN or signing out invalidates it. Stop the server to end phone access, then run `python app.py` to return to desktop-only mode. Never forward these ports to the internet.
 
+## Managing repairs and renewals
+
+### Working hours by date
+
+Use **Overview → Edit hours**. Choose **Effective from** first to load the shifts for that day, then adjust the hours. A saved version applies from that date up to the next version. Open **Schedule history and planned changes** to see the original schedule and all dated changes. Saving for an existing date replaces that version. Backdate only to correct earlier records.
+
+For example, if Saturday opening begins on 1 August, July stays unchanged. CSV, PDF, the daily chart and reliability figures use the same dated calendar. On upgrade, the previous weekly schedule becomes the baseline. Relay cannot reconstruct schedules overwritten before the upgrade.
+
+### Tasks and critical deadlines
+
+1. An admin adds a Technician under **Account → Manage users**.
+2. Choose a technician when reporting a fault or use **Tasks → Assign technician** later. Admins and technicians can reassign or unassign open faults. Disabling a technician or changing their role returns their unfinished tasks to **Unassigned**.
+3. Technicians start on **My tasks** when opening Tasks. Other filters show all open, unassigned or overdue faults. Use **Update repair** for one fault or **Mark fixed** for all open faults on a device.
+4. Admins can set **Tasks → Critical alert settings** from 1 to 168 elapsed hours. The default is four hours after the recorded fault start, including nights and holidays. Overdue flags disappear when resolved or downgraded. This local demo uses the server clock. Do not rely on it for emergency notification.
+
+### Optional email notifications
+
+The dashboard works without mail. To send alerts, set these environment variables in the server environment, restart Relay and enable email in **Critical alert settings**. Keep credentials outside the project and ZIP.
+
+| Variable | Value |
+| --- | --- |
+| `RELAY_SMTP_HOST` | SMTP server with implicit TLS |
+| `RELAY_SMTP_PORT` | Port, default 465 |
+| `RELAY_SMTP_USER` | SMTP login |
+| `RELAY_SMTP_PASSWORD` | Provider-issued credential |
+| `RELAY_SMTP_FROM` | Sender address |
+
+While the server runs, Relay checks about once a minute. Enabling mail also covers already overdue critical faults. Each active admin and the assigned technician receive separate messages with the report number and deadline. Delivery is recorded per recipient and fault. Failed attempts retry after 15 minutes, and the settings panel shows pending deliveries. Reassigning an overdue fault can notify the new owner. No mail is sent to vendor contacts.
+
+### Costs & coverage
+
+- Enter additional repair expenses in INR when saving an update. A bulk restoration records one charge for all listed faults, attached to one of the repair records. Enter a shared invoice once.
+- Use **Equipment → History → Add cost** or **Edit cost** for late invoices or corrections. Enter the new total for that update. Amounts are stored in paise and counted on the repair date. A time correction moves the expense with the repair. Device history shows both the selected period and lifetime totals.
+- **Costs & coverage** ranks active devices by repair spend over 7, 30 or 90 days. **Repeat failures** selects devices with at least two separate outages that started in that period. Overlapping reports count once.
+- Use **Edit** on a device to store the vendor, contact, service contract number, warranty end and contract end. **Expired or due in 30 days** catches either renewal. These dates are independent of the repair period. Retired devices keep their records under Equipment.
+- The CSV and maintenance PDFs include costs and expiry dates. CSV covers the active fleet even when a page filter is selected.
+
+## Automatic backups and recovery
+
+After first admin setup the running server creates one SQLite snapshot per local calendar day. It checks at startup and about once a minute. An admin can open **Account → Database backups** to take an extra snapshot, select an earlier file and preview its integrity and record counts. Manual backups do not replace the daily snapshot.
+
+The default folder is `backups` next to the database, with a subfolder per workspace. A copy on the same disk cannot protect against disk failure. Choose a private folder on another drive with `--backup-dir` or `RELAY_BACKUP_DIR`. The command-line setting takes precedence. Relay leaves old snapshots in place. Review disk use periodically. Snapshots contain all account and clinic records, including password hashes. Protect the folder and restrict access. Session tokens and phone passes are removed.
+
+```sh
+python app.py --backup-dir "D:/RelayBackups"
+```
+
+To recover, copy the full path of a trusted snapshot. Use the following commands from the project folder, substituting that path. The target database must be a new file. Recovery will refuse to overwrite an existing database. The second command opens the recovered copy on a different port.
+
+```sh
+python app.py --restore "D:/RelayBackups/WORKSPACE/SNAPSHOT.sqlite3" --db data/recovered.sqlite3
+python app.py --db data/recovered.sqlite3 --port 8767
+```
+
+Sign in with an account from the snapshot, inspect records, and review team access before using the recovered copy. Mail delivery is switched off in recovered copies. Use the same `--db` argument on subsequent starts to keep using that copy.
+
 ## Try it in five minutes
 
 - **Overview** shows availability, open outages, service reminders and lost working hours. Choose 7, 30 or 90 days. Move over the line chart, drag on touchscreens, or focus it and press arrow keys to inspect a date. Select **Light**, **Dark** or **System** on any page. Relay remembers your preference in this browser.
@@ -89,7 +145,7 @@ The desktop app stays on `127.0.0.1`. The separate phone viewer uses port 8766 b
 - **Update repair** (Event log) lets you choose a report, record progress, or mark it restored. **Mark fixed** lists every open report on the device. Enter the restoration time and repair note, then confirm all listed reports are resolved. If the list changes before saving, review it again. Each update stays in that report's history.
 - **Equipment → History** shows the device's fault reports, their repair updates, and a shortcut to update a particular fault.
 - **History → Correct time** lets you amend a fault, progress update, or restoration with a reason. The history retains both times and when you saved the correction.
-- **Overview → Edit hours** sets one daytime shift for each open weekday. Saving recalculates all periods with that weekly schedule, including past reports.
+- **Overview → Edit hours** sets one daytime shift for each open weekday. Choose the effective date before editing.
 - **Overview → Holidays** lets admins add and remove full-day closures. The calendar excludes those dates from scheduled time and downtime. Service reminders still follow calendar dates.
 - **Project guide** includes an interactive timeline. Slide the second fault report along the working day and watch the shared hours and total change.
 
@@ -124,7 +180,7 @@ A recall match is a prompt to check, not a verdict. Always confirm affected mode
 
 The starter clinic works Monday through Friday from 09:00 to 17:00. Each device starts losing time when its first fault opens. Overlapping reports share the same minutes. A restoration ends the selected report. Devices with other open reports keep accumulating downtime during working hours.
 
-The window covers today up to the current local minute and the preceding 6, 29 or 89 calendar days. Live device status uses all reports. Each database has one weekly daytime schedule, with full-day holidays. Editing hours recalculates past reports too. The calculation assumes each active device was scheduled for the entire window. For retired devices the window ends at retirement.
+The window covers today up to the current local minute and the preceding 6, 29 or 89 calendar days. Live device status uses all reports. Each date uses the weekly daytime schedule in effect then, excluding full-day holidays. The calculation assumes each active device was scheduled for the entire window. For retired devices the window ends at retirement.
 
 ### Reading the reliability figures
 
@@ -156,7 +212,9 @@ Start with the [illustrated beginner workbook (PDF)](docs/learning-guide.pdf). I
 | `labels.py` | Offline QR generation for local equipment links |
 | `static/ui.js` | Forms, JSON requests, filtering, charts, and detail views |
 | `app.py` | HTTP routing, validation, transactions, and dashboard queries |
-| `clinic.py` | Weekly schedule validation and audited timestamp corrections |
+| `clinic.py` | Effective dates, weekly schedules and audited time corrections |
+| `dispatch.py` and `static/tasks.js` | Assignment, deadlines, expenses and vendor coverage |
+| `jobs.py` and `backups.py` | Background email checks, automatic snapshots, previews and recovery |
 | `schema.sql` | Tables, relationships, constraints, and indexes |
 | `downtime.py` | Interval merging and working-calendar arithmetic |
 | `demo.py` | Creating related example records on the first run |
@@ -169,14 +227,6 @@ python -m unittest discover -s tests -v
 ```
 
 The GitHub Actions workflow runs the suite on pushes and pull requests. Install the PDF dependency above to include the PDF generation test locally.
-
-## Roadmap
-
-| Improvement | Where to start | How to verify it |
-| --- | --- | --- |
-| Preserve historical working hours | Give schedule changes an effective date in `clinic.py` and persist each version. | A new Saturday shift changes downtime from its effective date onward. Earlier reports keep their original totals after a restart. |
-
-To contribute, pick one row, create a branch, and include the verification case in your pull request. Run the test command above. Use the fictional demo fleet for screenshots and examples.
 
 ## License
 

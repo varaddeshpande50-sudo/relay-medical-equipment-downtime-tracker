@@ -34,8 +34,9 @@ def working_minutes(reports, beginning, as_of, shifts=None, daily=None, holidays
     for start, end in merged_intervals(reports, beginning, as_of):
         day = start.date()
         while day <= end.date():
-            if day not in holidays and day.weekday() in shifts:
-                opening, closing = shifts[day.weekday()]
+            shift = shifts(day) if callable(shifts) else shifts.get(day.weekday())
+            if day not in holidays and shift:
+                opening, closing = shift
                 left = max(start, datetime.combine(day, opening))
                 right = min(end, datetime.combine(day, closing))
                 if right > left:

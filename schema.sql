@@ -129,3 +129,32 @@ CREATE TABLE IF NOT EXISTS audit (
     action TEXT NOT NULL, target TEXT NOT NULL,
     stamp TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+
+-- The original weekly_shifts setting remains the baseline before the first change.
+CREATE TABLE IF NOT EXISTS clinic_hours (
+    effective_on TEXT PRIMARY KEY,
+    week TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fault_owners (
+    fault_id INTEGER PRIMARY KEY REFERENCES faults(id),
+    user_id INTEGER NOT NULL REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS coverage (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id),
+    vendor TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    contract TEXT NOT NULL,
+    warranty_end TEXT,
+    contract_end TEXT
+);
+CREATE TABLE IF NOT EXISTS repair_costs (
+    repair_id INTEGER PRIMARY KEY REFERENCES repairs(id),
+    paise INTEGER NOT NULL CHECK(paise >= 0)
+);
+CREATE TABLE IF NOT EXISTS escalations (
+    fault_id INTEGER NOT NULL REFERENCES faults(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    sent_at TEXT,
+    retry_after TEXT,
+    PRIMARY KEY(fault_id,user_id)
+);

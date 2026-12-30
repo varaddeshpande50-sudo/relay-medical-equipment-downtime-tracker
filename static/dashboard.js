@@ -80,11 +80,19 @@ function overview(){
   const percent=total?100*available/total:0, second=total?100*(available+repairing)/total:0;
   const gradient=total?`conic-gradient(#18a48a 0 ${percent}%,#eda63b ${percent}% ${second}%,#e46658 ${second}% 100%)`:'#e5e7ed';
   const alerts=recallData?.summary?.attention??data.recall_summary?.attention;
-  return `<div class="metrics">
+  const late = data.faults.filter(f=>f.overdue).length;
+  const renewals = list.filter(expiring).length;
+  const mine = data.faults.filter(f=>f.owner===account.id&&!f.closed).length;
+  return `${isAdmin()&&data.backup_error?'<button class="secondary danger" id="backup-warning">'+esc(data.backup_error)+'</button>':''}
+  <div class="metrics">
     ${metric('Fleet availability',total?Math.round(percent)+'%':'—',available+' of '+total+' devices available','check','green')}
     ${metric('Unavailable',data.counts.unavailable,repairing+' in repair · '+down+' down','tool','coral')}
     ${metric('Service reminders',list.filter(needsService).length,list.filter(d=>d.plan?.days_left<0).length+' overdue','calendar','amber')}
     ${metric('Working hours lost',hours(lost)+'<span class="unit">h</span>',`Last ${data.days} calendar days`,'clock','purple')}
+  </div>
+  <div class="queue-links">
+    <a href="#tasks">${icon('tool')} ${account.role==='Technician'?mine+' assigned to me · ':''}${late} critical overdue ${icon('arrow')}</a>
+    <a href="#costs">${icon('layers')} ${rupees(list.reduce((sum,d)=>sum+d.cost_paise,0))} in repairs · ${renewals} devices due or expired ${icon('arrow')}</a>
   </div>
   ${alerts?`<a class="callout recall-callout" href="#recalls"><span class="tile coral">${icon('shield')}</span>
     <div><strong>${alerts} recall${alerts>1?'s':''} may affect your equipment</strong></div>Review ${icon('arrow')}</a>`:''}

@@ -119,8 +119,23 @@ def maintenance_pdf(report, device_id=None):
         story.append(para('Working hours only. Overlapping faults count once. MTBF divides uptime by failures. '
                           'Average repair uses outages opened and closed in this period. A dash means insufficient data.',
                           8,False,MUTED,spaceBefore=7))
+        story.append(para('Repair costs and coverage', 13, True, spaceBefore=18, spaceAfter=7, keepWithNext=True))
+        rows = []
+        for d in devices:
+            c = d['coverage']
+            rows.append([identity(d), para(f"{d['cost_paise']/100:,.2f}"),
+                         para(c.get('vendor') or '—'), para(c.get('warranty_end') or '—'),
+                         para(c.get('contract_end') or '—')])
+        story.append(table(['Equipment','Period INR','Vendor','Warranty ends','Contract ends'],
+                           rows,[.29,.16,.21,.17,.17]))
+        story.append(para(f"Total repair cost for this period   INR {sum(d['cost_paise'] for d in devices)/100:,.2f}",
+                          10, True, spaceBefore=8))
     if device_id is not None:
         d = devices[0]
+        c = d['coverage']
+        if c.get('contact') or c.get('contract'):
+            story.append(para(f"Vendor contact   {c.get('contact') or '—'}   /   Contract   {c.get('contract') or '—'}",
+                              9, spaceBefore=6))
         story.append(para('Device record',13,True,spaceBefore=18,spaceAfter=7,keepWithNext=True))
         story.append(para(' · '.join(str(x) for x in (d['status'],d['manufacturer'],d['model'],d['serial_number']) if x)))
         rows = []
@@ -130,7 +145,8 @@ def maintenance_pdf(report, device_id=None):
             rows.append([para(f['started_at'].replace('T',' ')),para(f['priority'],9,True),
                          para('Closed' if f['closed'] else 'Open'),para(f['description'])])
             for u in f['updates']:
-                rows.append([para(u['occurred_at'].replace('T',' ')),para(''),para(u['kind'].title()),para(u['note'])])
+                rows.append([para(u['occurred_at'].replace('T',' ')),para(''),para(u['kind'].title()),para(u['note'] + (
+                    f" / INR {u['paise']/100:,.2f}" if u['paise'] is not None else ''))])
         if rows:
             story.append(para('All fault and repair history',11,True,spaceBefore=10,spaceAfter=6,keepWithNext=True))
             story.append(table(['Local date and time','Priority','Status','Details'],rows,[.24,.13,.16,.47]))

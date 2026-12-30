@@ -69,3 +69,37 @@ body[data-theme="dark"] .details .secondary { background: var(--wash); }
   .form-actions { flex-wrap:wrap; }
   .rail nav a { padding: 7px; }
 }
+
+.work-panel { padding: clamp(14px,2vw,24px); }
+.work-panel .muted { margin: 12px 0 20px; line-height: 1.6; }
+.work-head,.work-tabs,.renewals,.queue-links { display:flex; gap: 9px; align-items:center; flex-wrap:wrap; }
+.work-head { justify-content:space-between; }
+.work-tabs { margin-block: 4px 12px; }
+.work-tabs button[aria-pressed=true] { background:#4056bf; color:white; border-color:#4056bf; }
+.work-row { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.1fr) auto; align-items:center; gap:18px; padding:18px 0; border-top:1px solid var(--line); }
+.work-row p { margin: 6px 0; line-height:1.5; }
+.work-row small,.work-panel > small { color:var(--muted); display:block; margin-top:6px; }
+.work-row,.work-panel td,.coverage-box { overflow-wrap:anywhere; }
+.work-panel table { min-width:890px; }
+.work-panel td { max-width: 200px; white-space:normal; }
+.coverage-box { border:1px solid var(--line); border-radius:12px; padding:15px; }
+.renewals { gap:24px; line-height:1.7; margin-block:10px; }
+.queue-links { margin-block: 16px; }
+.queue-links a { display:flex; align-items:center; gap:9px; padding:12px 15px; border-radius:12px; background:var(--surface); border:1px solid var(--line); color:var(--accent); font-weight:600; font-size:13px; line-height:1.5; text-decoration:none; }
+.queue-links a:hover { border-color: currentColor; }
+.queue-links svg { width:17px; height:17px; flex:none; }
+#preview { width:100%; min-width:0; }
+.form details { line-height:1.5; }
+.form details p { margin:10px 0; }
+body[data-theme=dark] .work-tabs .secondary[aria-pressed=true] { background:#475fc8; color:white; }
+@media(max-width:950px) {
+  .work-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:10px; }
+  .work-row button.secondary { justify-self:start; }
+}
+@media(max-width:550px) {
+  .work-row { grid-template-columns: minmax(0,1fr); }
+  .queue-links a { flex: 1 1 100%; justify-content:space-between; }
+}
+
+@media(min-width:821px) { .rail { overflow-y:auto; } }
+@media(max-width:950px) { .rail nav { flex-wrap:wrap; } }

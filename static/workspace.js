@@ -36,6 +36,7 @@ function restoreForm(deviceId){
       <p>${esc(f.description)}</p><small>${timestamp(f.started_at)}</small></article>`).join('')}</div>
     <p>To close just one report, use Update repair instead.</p>
     <label>Restored at<input type="datetime-local" name="timestamp" required value="${data.as_of}"></label>
+    ${costInput()}
     <label>What was fixed?<textarea name="note" required maxlength="500"></textarea></label>
     <label class="check-row"><input type="checkbox" required> I confirm all ${open.length} listed reports are resolved.</label>`,
     'Restore device','restore',values=>({...values,equipment_id:d.id,fault_ids:open.map(f=>f.id)}));

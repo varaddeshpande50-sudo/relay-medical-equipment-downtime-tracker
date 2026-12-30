@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -60,6 +60,9 @@ def edit_user(db, data, actor):
         raise ValueError('Unknown account.')
     if data.get('password'):
         db.execute('UPDATE users SET password=? WHERE id=?', (password_hash(data['password']),target))
+    if not enabled or role != 'Technician':
+        db.execute('''DELETE FROM fault_owners WHERE user_id=? AND NOT EXISTS
+                    (SELECT 1 FROM repairs WHERE fault_id=fault_owners.fault_id AND kind='restored')''', (target,))
     db.execute('DELETE FROM sessions WHERE user_id=?', (target,))
     return target
 

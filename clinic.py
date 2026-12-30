@@ -1,6 +1,7 @@
 """Persist weekly shifts and correct timestamps inside a caller-owned transaction."""
 import json
-from datetime import datetime, time
+from datetime import date, datetime, time
+from maintenance import calendar_date
 
 from downtime import DEFAULT_SHIFTS
 
@@ -10,9 +11,28 @@ def default_week():
             if day in DEFAULT_SHIFTS else None for day in range(7)]
 
 
-def read_week(db):
+def baseline(db):
     row = db.execute("SELECT value FROM workspace_info WHERE key='weekly_shifts'").fetchone()
     return json.loads(row[0]) if row else default_week()
+
+
+def read_week(db, on=None):
+    day = (on or date.today()).isoformat()
+    row = db.execute('SELECT week FROM clinic_hours WHERE effective_on<=? ORDER BY effective_on DESC LIMIT 1',
+                     (day,)).fetchone()
+    return json.loads(row[0]) if row else baseline(db)
+
+
+def versions(db):
+    return [dict(effective_on=day, week=json.loads(week))
+            for day, week in db.execute('SELECT effective_on, week FROM clinic_hours ORDER BY effective_on')]
+
+
+def calendar_shifts(db, changes):
+    from bisect import bisect_right
+    days = [date.fromisoformat(v['effective_on']) for v in changes]
+    plans = [parse_week(baseline(db))] + [parse_week(v['week']) for v in changes]
+    return lambda day: plans[bisect_right(days, day)].get(day.weekday())
 
 
 def parse_week(week):
@@ -40,10 +60,11 @@ def parse_week(week):
 def save_week(db, data):
     week = data.get('week')
     parse_week(week)
-    if data.get('previous') != read_week(db):
+    effective = calendar_date(data.get('effective_on', date.today().isoformat()))
+    if data.get('previous') != read_week(db) or data.get('versions', []) != versions(db):
         raise ValueError('The schedule changed. Reload the page and try again.')
-    db.execute("INSERT OR REPLACE INTO workspace_info(key,value) VALUES('weekly_shifts',?)",
-               (json.dumps(week),))
+    db.execute('INSERT OR REPLACE INTO clinic_hours(effective_on,week) VALUES(?,?)',
+               (effective.isoformat(), json.dumps(week)))
 
 
 def correct_time(db, data, stamp, reason):

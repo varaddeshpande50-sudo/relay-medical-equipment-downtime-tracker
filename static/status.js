@@ -87,8 +87,9 @@ function renderLiveStatus(){
   const expanded = alerts.querySelector('details')?.open;
   const down = downDevices();
   const counts = data.counts;
+  const overdue = data.faults.filter(f=>f.overdue).length;
   alerts.innerHTML = down.length ? `<details class="attention" ${expanded?'open':''}>
-    <summary>${counts.unavailable} unavailable · ${counts.down} down · ${counts.repair} in repair <span>View repairs</span></summary>
+    <summary>${counts.unavailable} unavailable · ${counts.down} down · ${counts.repair} in repair ${overdue?'<b class="danger"> · '+overdue+' critical overdue</b>':''} <span>View repairs</span></summary>
     ${downAlert(down)}</details>` : '';
   const ids = new Set(down.map(d => d.id));
   if (knownDown) {

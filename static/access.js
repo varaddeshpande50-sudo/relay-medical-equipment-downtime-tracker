@@ -95,7 +95,7 @@ function showLogin({setup,client,nonce}){
 function accountPanel(){
   modal('Your account',`<div class="details"><h3>${esc(account.name)}</h3>
     <p>${esc(account.email)} · ${account.role}</p>
-    ${isAdmin()?'<button class="secondary" id="team">Manage users</button><button class="secondary" id="audit">Activity log</button>':''}
+    ${isAdmin()?'<button class="secondary" id="team">Manage users</button><button class="secondary" id="audit">Activity log</button><button class="secondary" id="backups">Database backups</button>':''}
     <button class="primary" id="logout">Sign out</button><p class="error" role="alert"></p></div>`);
   $('#logout').onclick=async()=>{
     try {await post('logout',{}); location.reload();}

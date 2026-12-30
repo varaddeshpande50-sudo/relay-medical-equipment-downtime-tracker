@@ -274,7 +274,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(snapshot['initial_records'], 'unknown')
         self.assertEqual([d['asset_tag'] for d in snapshot['equipment']], ['OWN-01'])
 
-    def test_weekly_schedule_recalculates_existing_saturday(self):
+    def test_backdated_schedule_recalculates_existing_saturday(self):
         self.device('SAT')
         for route, fields in [
             ('faults', dict(equipment_id=1, timestamp='2024-03-30T12:00')),
@@ -285,7 +285,7 @@ class AppTests(unittest.TestCase):
         old = self.snapshot()['schedule']['week']
         week = old.copy()
         week[5] = ['09:00', '13:00']
-        self.assertEqual(self.call('/api/schedule', dict(previous=old, week=week))[0], 201)
+        self.assertEqual(self.call('/api/schedule', dict(previous=old, week=week, effective_on="2024-03-30"))[0], 201)
         initialize(self.path)
         self.assertEqual(self.snapshot()['equipment'][0]['minutes'], 60)
         self.assertEqual(self.call('/api/schedule', dict(previous=old, week=old))[0], 400)
