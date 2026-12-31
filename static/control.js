@@ -192,11 +192,15 @@ function controlAction(button){
   switch(key){
     case 'certificate':{
       const d=devices.get(id);
-      modal('Disposal certificate',`<div class="details"><h3>${esc(data.hospital.name)} · ${esc(d.name)}</h3>
+      const events=regionEvents(id).filter(e=>['Proposed','Committee approval','Auction','Disposed'].includes(e.stage))
+        .reverse().map(e=>({...e,actor:e.author}));
+      const history=events.slice(Math.max(0,events.map(e=>e.stage).lastIndexOf('Proposed')));
+      const district=data.quality.disposals?.find(r=>r.equipment===id&&r.stage==='Approved');
+      if(district)history.splice(history.findIndex(e=>e.stage==='Committee approval')+1,0,...district.history.slice(1));
+      modal('Disposal certificate',`<div class="details print-order"><h2>Disposal certificate</h2>
+        <h3>${esc(data.hospital.name)} · ${esc(d.name)}</h3>
         <p>${esc(d.asset_tag)} · ${esc(d.serial_number||'No serial recorded')}</p>
-        ${logSteps(regionEvents(id).filter(e=>['Proposed','Committee approval','Auction','Disposed'].includes(e.stage))
-          .reverse().map(e=>({...e,actor:e.author})))}
-        ${logSteps(data.quality.disposals?.find(r=>r.equipment===id)?.history||[])}
+        ${logSteps(history)}
         ${ent('print','Print or save PDF')}</div>`);
       return;
     }
