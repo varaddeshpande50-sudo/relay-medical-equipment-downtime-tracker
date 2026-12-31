@@ -23,6 +23,8 @@ def snapshot(source, target, restore=False):
             closing(sqlite3.connect(target)) as dest:
         src.backup(dest)
         with dest:
+            if dest.execute("SELECT 1 FROM sqlite_master WHERE name='closure_codes'").fetchone():
+                dest.execute('DELETE FROM closure_codes')
             dest.execute('DELETE FROM phone_passes')
             dest.execute('DELETE FROM sessions')
             if restore:

@@ -47,7 +47,7 @@ function focusBlock(){
   return `<section class="focus-strip"><div><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
       isAdmin()&&top?.risk.score?`<span>Highest review score · ${esc(top.name)} (${top.risk.score}/100)</span>`:''}</div>
-    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${command('wall','Full screen')}</div></section>`;
+    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
 }
 function setDashboard(){
   const v=$('#view');
@@ -227,7 +227,7 @@ function approveForm(f){
   workflow('Approve repair · #'+f.id,`<p>${esc(devices.get(f.equipment_id).name)} · ${esc(f.description)}</p>
     ${reviewNotes(f)}<label>Restored at<input name="timestamp" type="datetime-local" required value="${localMinute()}"></label>
     <label>Approval note<textarea required name="note" maxlength="500"></textarea></label>${costInput()}
-    <label class="check-row"><input type="checkbox" required>I approve this repair. Other open faults will stay open.</label>`,
+    ${otpControls([f.id])}<label class="check-row"><input type="checkbox" required>I approve this repair. Other open faults will stay open.</label>`,
     'Approve & restore','repairs',v=>({...v,kind:'restored',fault_id:f.id,review_ids:{[f.id]:review?.id}}));
 }
 function policyForm(){

@@ -47,6 +47,7 @@ def evidence(db,name):
     report=dict(hospital=name,district=lifecycle.district(db),exported=stamp,deadlines=contracts.timers(db))
     for table in ('equipment','asset_profiles','asset_events','forecasts','faults','repairs','signoffs',
                   'audit','calibrations','service_history','work_orders','work_returns','work_notes',
+                  'custody','utilisation','helpdesk','supplies','deliveries','renewals',
                   'work_ratings','contracts','clocks','assessments','transfers','inventory_checks'):
         report[table]=[dict(r) for r in db.execute('SELECT * FROM '+table)]
     report['people']=[dict(r) for r in db.execute('SELECT id,name,role FROM users')]

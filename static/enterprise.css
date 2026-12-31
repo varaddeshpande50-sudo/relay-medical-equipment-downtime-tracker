@@ -1,0 +1,76 @@
+/* Enterprise workspace */
+body[data-view] {
+  background:radial-gradient(ellipse at 82% 0%,color-mix(in srgb,#21bbad 11%,transparent),transparent 48%),var(--wash);
+  background-attachment:fixed;
+}
+body[data-view] :is(.panel,.metric,.stat-glass>*),.officer-area .panel {
+  background:color-mix(in srgb,var(--surface) 88%,transparent);
+  border:1px solid color-mix(in srgb,var(--line) 85%,var(--surface));
+  box-shadow:0 8px 32px #123f5209,inset 0 1px #ffffff12;
+  backdrop-filter:blur(12px);
+}
+body[data-view] .focus-strip {background:radial-gradient(ellipse at 92% -70%,#84ffe16b,transparent 62%),linear-gradient(118deg,#102d40,var(--brand))}
+.stat-glass {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:12px;margin:18px 0}
+.stat-glass>* {display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;font-size:13px;overflow-wrap:anywhere}
+.stat-glass strong {color:var(--accent);font-size:26px;font-variant-numeric:tabular-nums}
+body[data-view] .role-links {position:relative;z-index:1;margin:6px 0 0}
+body[data-view] .role-links a {color:white;text-decoration:none;background:#ffffff13;border-color:#ffffff28;flex-direction:row;justify-content:space-between;align-items:center}
+.role-links a strong {color:var(--tint);font-size:22px}
+body[data-view] .role-links a:hover {background:#ffffff26}
+.work-panel .brief,.work-panel .work-note {overflow-wrap:anywhere}
+.work-panel .brief-grid+.brief-grid {margin-top:16px}
+body[data-view] .brief :is(p,small) {line-height:1.6}
+.meter {display:flex;overflow:hidden;border-radius:8px;background:var(--line);height:9px;margin:10px 0}
+.meter i {transform-origin:left;display:block;background:linear-gradient(100deg,#0c8179,#43d3b1);border-radius:inherit}
+@media(prefers-reduced-motion:no-preference){
+  .meter i,.rank i,.bar-row .fill {animation:relayGrow .48s ease-out}
+  .osm-pin,.role-links a {transition:box-shadow .2s,background .2s}
+}
+@keyframes relayGrow {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.life-steps,.review-rail {display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}
+.life-steps>div {flex:1 0 66px;display:grid;justify-items:center;gap:6px;position:relative;font-size:12px;text-align:center}
+.life-steps i {display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--line);border-radius:50%;font-style:normal;color:var(--muted)}
+.life-steps .complete i,.review-rail .passed {background:#0a756a;color:#fff;border-color:transparent}
+.life-steps>div::before {content:"";height:2px;background:var(--line);width:100%}
+.life-steps .complete::before {background:var(--accent)}
+.review-rail span {font-size:11px;padding:5px 7px;border-radius:9px;border:1px solid var(--line)}
+.review-rail .current {background:#ffe0a4;color:#492b0b}
+.officer-area {width:min(1120px,100%);min-width:0;margin:auto;color:var(--ink)}
+.officer-area .panel {border-radius:18px;margin-top:16px}
+.officer-area .form {padding:24px}
+.officer-area .brief {color:var(--ink)}
+.officer-area .link-btn {color:var(--accent)}
+body.locked:has(.officer-area) #gate {grid-template-columns:minmax(0,1fr)}
+#government-view [type=month] {padding:8px;border:1px solid var(--line);border-radius:10px}
+.osm-frame {position:relative;isolation:isolate}
+#osm-window {position:relative;overflow:hidden;height:clamp(315px,53vh,620px);background-color:#d4ede8;background-image:linear-gradient(90deg,#237f8a15 1px,transparent 1px),linear-gradient(#237f8a15 1px,transparent 1px);background-size:32px 32px;border:1px solid var(--line);border-radius:18px;touch-action:none;cursor:grab}
+#osm-window:active {cursor:grabbing}
+#osm-window img {position:absolute;max-width:none;user-select:none;pointer-events:none}
+.osm-pin {position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);border:3px solid white;border-radius:50%;width:42px;height:42px;background:#04685f;color:white;font-weight:700;box-shadow:0 0 0 6px #0f93882c,0 4px 10px #0e3f4e55}
+.osm-pin:is(:focus-visible,:hover) {background:#0b354d;box-shadow:0 0 0 7px #0f637e66}
+.osm-pin svg {width:20px;height:20px}
+.osm-controls {display:grid;position:absolute;top:14px;left:14px;gap:6px}
+.osm-controls button {font-size:19px;min-width:40px}
+.attribution {position:absolute;right:8px;bottom:6px;background:#fffe;color:#173746;font-size:12px;padding:4px 8px;border-radius:8px}
+#report-measures {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+#report-measures>div {display:flex;align-items:center;gap:5px;color:var(--ink);background:var(--wash);padding:7px 10px;border-radius:14px}
+#report-measures [draggable=true]{cursor:grab}
+#report-measures label {display:flex;align-items:center;gap:6px}
+.report-bar {display:grid;grid-template-columns:minmax(75px,1fr) minmax(50px,3fr) auto;align-items:center;gap:14px;overflow-wrap:anywhere;margin:6px 0}
+.field-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:12px;margin:18px 0}
+.field-controls button {min-height:62px;justify-content:center}
+@media(max-width:650px){
+ .stat-glass {gap:7px}
+ .stat-glass>* {padding:10px}
+ body[data-view] .role-links a {flex-direction:column;align-items:start;gap:4px}
+ .stat-glass strong,.role-links a strong {font-size:19px}
+ .field-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #report-measures .secondary {padding:6px;min-height:38px}
+ .review-rail {gap:4px}
+ .work-panel .tile-actions {flex-wrap:wrap}
+}
+@media print {
+ #report-measures,.sheet-tools,.role-links {display:none!important}
+ body[data-view=builder] #report-output table {min-width:0}
+ body:has(.print-order) #dialog {overflow:visible}
+}

@@ -4,6 +4,10 @@ import os
 import enterprise
 import lifecycle
 import monitoring
+import governance
+import icons
+import fieldwork
+import verification
 import imports
 import intelligence
 import hospitals
@@ -40,6 +44,14 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/enterprise.js': ('enterprise.js','text/javascript'),
+    '/atlas.js': ('atlas.js','text/javascript'),
+    '/field-app.js': ('field-app.js','text/javascript'),
+    '/enterprise.css': ('enterprise.css','text/css'),
+    '/worker.js': ('worker.js','text/javascript'),
+    '/app.webmanifest': ('app.webmanifest','application/manifest+json'),
+    '/relay-icon.svg': ('relay-icon.svg','image/svg+xml'),
+    '/offline.html': ('offline.html','text/html'),
     '/command.css': ('command.css','text/css'),
     '/command.js': ('command.js','text/javascript'),
     '/regional.js': ('regional.js','text/javascript'),
@@ -71,6 +83,9 @@ HOSPITAL_ROUTES={'/api/inventory':'Reviewed inventory','/api/branch':'Added hosp
                  '/api/skills':'Updated technician expertise','/api/ladder':'Set escalation levels',
                  '/api/ai-settings':'Changed AI settings'}
 HOSPITAL_ROUTES.update(lifecycle.ACTIONS)
+HOSPITAL_ROUTES.update(governance.ROUTES)
+HOSPITAL_ROUTES.update(fieldwork.ROUTES)
+HOSPITAL_ROUTES['/api/closure-code']='Requested closure verification'
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
@@ -232,6 +247,8 @@ def event_time(data):
 def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
+    if route in ('/api/transfer','/api/equipment/edit','/api/retire'):
+        fieldwork.block_dispatch(db,workshop.number(data.get('equipment_id')),route=='/api/retire')
     if route[5:] in planning.ACTIONS:
         return planning.change(db,route[5:],data,user)
     if route[5:] in workshop.ACTIONS:
@@ -415,9 +432,21 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
         content_type = 'application/json'
         headers = []
         try:
-            if method == 'GET' and route in STATIC:
+            if method=='GET' and route in ('/relay-192.png','/relay-512.png'):
+                content_type='image/png'
+                body=icons.png(int(route[7:10]))
+            elif method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
+            elif method=='GET' and route=='/api/oversight':
+                month=parse_qs(env.get('QUERY_STRING','')).get('month',[None])[0]
+                body=json.dumps(governance.report(primary,branch,user,connect,month)).encode()
+            elif method=='GET' and route=='/api/voucher':
+                key=workshop.number(int(parse_qs(env.get('QUERY_STRING','')).get('id',['0'])[0]))
+                with closing(connect(primary)) as root:
+                    body=governance.attachment(root,user,branch,key)
+                content_type='application/octet-stream'
+                headers.append(('Content-Disposition',f'attachment; filename="invoice-{key}.pdf"'))
             elif method=='GET' and route=='/api/command':
                 body=json.dumps(monitoring.network(primary,branch,user.get('central'),connect)).encode()
             elif method=='GET' and route=='/api/evidence':
@@ -457,6 +486,11 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        result['field']=fieldwork.summary(db)
+                        result['field']['otp']=verification.required()
+                        with closing(connect(primary)) as book:
+                            result['field']['sites']=[dict(r) for r in book.execute(
+                                'SELECT * FROM facilities WHERE hospital=? OR ?',(branch,bool(user.get('central'))))]
                         result['region']=lifecycle.overview(db,result['equipment'],primary,branch,connect,user)
                         enterprise.verification_queue(db,result['equipment'],datetime.now().date())
                         result['hospital']=dict(id=branch,name=env.get('relay.name','Primary hospital'),
@@ -547,7 +581,27 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                 with closing(connect(path)) as db, db:
                     db.execute('BEGIN IMMEDIATE')
                     if route in HOSPITAL_ROUTES:
-                        if route in lifecycle.ACTIONS:
+                        if route=='/api/closure-code':
+                            result['sms']=verification.issue(db,user,data.get('fault_ids'),env['relay.session'])
+                        elif route in governance.ROUTES:
+                            governance.save(db,route,data,user,primary,branch)
+                        elif route in fieldwork.ROUTES:
+                            fieldwork.save(db,route,data,user,record)
+                        elif route in lifecycle.ACTIONS:
+                            if route=='/api/district':
+                                with closing(connect(primary)) as book:
+                                    if book.execute('SELECT 1 FROM facilities WHERE hospital=?',(branch,)).fetchone():
+                                        raise ValueError('The Super Admin updates enrolled locations in Facilities.')
+                            if route=='/api/lifecycle' and data.get('stage')=='Disposed':
+                                fieldwork.block_dispatch(db,workshop.number(data.get('equipment_id')),True)
+                            if route=='/api/shipment' and data.get('action')=='dispatch':
+                                row=db.execute("SELECT equipment_id FROM custody WHERE returned IS NULL").fetchall()
+                                if row:
+                                    with closing(connect(primary)) as book:
+                                        move=book.execute("SELECT device FROM consignments WHERE id=? AND origin=?",
+                                                          (workshop.number(data.get('id')),branch)).fetchone()
+                                    if move:
+                                        fieldwork.block_dispatch(db,move[0],True)
                             lifecycle.save(db,route,data,user,primary,branch)
                         elif route=='/api/branch':
                             hospitals.register(db,user,data,path,initialize,connect)
@@ -587,6 +641,8 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         result['pin'] = auth.phone_pass(db,env['relay.session'],target)
                     else:
                         duplicate = False
+                        if route=='/api/repairs' and data.get('kind')=='restored' and 'reference' in data:
+                            raise ValueError('Restore online from the review screen.')
                         if route in ('/api/faults','/api/repairs') and 'reference' in data:
                             ref=data['reference']
                             if (not isinstance(ref,str) or not re.fullmatch('[a-zA-Z0-9-]{16,80}',ref)
@@ -598,11 +654,15 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             result['duplicate']=True
                             target='Already synced'
                         else:
+                            if route=='/api/restore' or (route=='/api/repairs' and data.get('kind')=='restored'):
+                                ids=data.get('fault_ids') if route=='/api/restore' else [data.get('fault_id')]
+                                if verification.required():
+                                    verification.verify(db,user,ids,env['relay.session'],data.get('otp'))
                             record(db, route, data, env['relay.user'])
                             target = audit_target(db,route,data)
                     if not result.get('duplicate') and not result.get('preview'):
                         auth.audit(db, actor, audit_action(route, data), target)
-                if route in ('/api/lifecycle','/api/shipment','/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
+                if route in ('/api/supply','/api/lifecycle','/api/shipment','/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None
                 status, body = '201 Created', json.dumps(result).encode()
             else:
@@ -613,7 +673,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             status, body = '503 Service Unavailable', b'{"error":"File unavailable. Check storage permissions and space."}'
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        if content_type not in ('application/zip','application/pdf','application/octet-stream'):
+        if content_type not in ('image/png','application/zip','application/pdf','application/octet-stream'):
             content_type += '; charset=utf-8'
         headers.extend([('Content-Type', content_type),
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])

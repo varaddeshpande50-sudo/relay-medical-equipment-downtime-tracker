@@ -21,7 +21,7 @@ function assetPassport(d){
   return `<div class="passport"><small>Digital passport</small><h3>${esc(data.hospital.name)} · ${esc(departmentOf(d))}</h3>
     <p>${esc(data.region.district)} · ${esc(d.asset_tag)} · ${badge(phaseOf(d.id),'green')}</p>
     <p><span>Purchase cost</span> ${d.profile.paid==null?'—':rupees(d.profile.paid)} · <span>Lifetime repairs</span> ${rupees(d.lifetime_paise)}</p>
-    ${!d.retired_at?stageButtons(d):''}</div>
+    ${!d.retired_at?stageButtons(d):''}</div>${progressRail(d)}
     ${events.length?'<h3>Lifecycle documents</h3>'+events.map(r=>downloadFile(r.document,esc(r.stage+' · '+r.stamp))).join('<br>'):''}`;
 }
 function eventRow(r){

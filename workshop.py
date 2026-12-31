@@ -69,6 +69,9 @@ def approve(db, ids, actor, data):
         raise ValueError('Choose the faults to restore.')
     required = strict(db)
     for fid in ids:
+        if db.execute("""SELECT 1 FROM custody c JOIN faults f ON c.equipment_id=f.equipment_id
+                   WHERE f.id=? AND c.kind='Gate pass' AND c.returned IS NULL""",(fid,)).fetchone():
+            raise ValueError('Confirm equipment return before restoring service.')
         pending = db.execute('SELECT id,technician,submitted FROM signoffs WHERE fault_id=? AND decision IS NULL',
                              (fid,)).fetchone()
         if not pending and required:

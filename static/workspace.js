@@ -42,7 +42,7 @@ function restoreForm(deviceId){
     <p>To approve one report, open it in Tasks.</p>
     <label>Restored at<input type="datetime-local" name="timestamp" required value="${localMinute()}"></label>
     ${costInput()}
-    <label>What was fixed?<textarea name="note" required maxlength="500"></textarea></label>
+    ${otpControls(open.map(f=>f.id))}<label>What was fixed?<textarea name="note" required maxlength="500"></textarea></label>
     <label class="check-row"><input type="checkbox" required> I confirm all ${open.length} listed reports are resolved.</label>`,
     'Restore device','restore',values=>({...values,equipment_id:d.id,review_ids,fault_ids:open.map(f=>f.id)}));
 }

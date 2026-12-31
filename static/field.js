@@ -56,6 +56,7 @@ async function syncQueue(){
     for(const item of list){
       if(!navigator.onLine||account?.id!==item.actor)break;
       try{
+        if(item.label)continue;
         await post(item.route,item.payload);
         await drafts('delete',item.reference);
         sent++;
@@ -87,9 +88,18 @@ async function outbox(){
     const items=await myDrafts();
     modal('Offline outbox',`<div class="details"><p>Unsent drafts stay in this browser until they sync or you delete them. Only this account can submit them. Return online with Relay open to sync.</p>
       ${items.map(i=>`<article><b>${i.route==='faults'?'Fault':'Progress'} · ${timestamp(i.payload.timestamp)}</b>
+      ${i.label?`<p>${esc(i.label)} · ${esc(data.equipment.find(d=>d.label_code===i.label)?.name||'Unknown label')}</p>
+      <button class="secondary" data-review-draft="${esc(i.reference)}">Confirm and sync</button>`:''}
       <p>${esc(i.payload.note)} ${i.payload.photo?' · Photo attached':''}</p>
       <p class="error">${esc(i.error||'')}</p><button class="secondary" data-discard="${i.reference}">Delete draft</button></article>`).join('')||'No drafts waiting.'}
       <button id="sync-now" class="primary">Sync now</button></div>`);
+    document.querySelectorAll('[data-review-draft]').forEach(b=>b.onclick=async()=>{
+      const item=items.find(i=>i.reference===b.dataset.reviewDraft);
+      const device=data.equipment.find(d=>d.label_code===item.label);
+      if(!device)return notify('Unknown device in this hospital.');
+      if(!confirm('Report this fault for '+device.asset_tag+' · '+device.name+'?'))return;
+      item.payload.equipment_id=device.id;delete item.label;await drafts('put',item);await syncQueue();outbox();
+    });
     $('#sync-now').onclick=async()=>{await syncQueue();outbox();};
     document.querySelectorAll('[data-discard]').forEach(b=>b.onclick=async()=>{
       if(confirm('Delete this unsent draft?')){await drafts('delete',b.dataset.discard);$('#outbox').textContent='Outbox · '+(items.length-1);outbox();}

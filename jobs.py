@@ -27,6 +27,10 @@ def send_alert(address, fault_id, deadline):
     message['To'] = Address(addr_spec=address)
     message.set_content(f'Critical fault #{fault_id} was due at {deadline:%Y-%m-%d %H:%M} clinic time. '
                         'Sign in to Relay and open Tasks to review the fault.')
+    send_message(message,address)
+
+
+def send_message(message,address):
     with smtplib.SMTP_SSL(os.environ['RELAY_SMTP_HOST'], int(os.getenv('RELAY_SMTP_PORT','465')),
                           timeout=10, context=ssl.create_default_context()) as server:
         server.login(os.environ['RELAY_SMTP_USER'], os.environ['RELAY_SMTP_PASSWORD'])

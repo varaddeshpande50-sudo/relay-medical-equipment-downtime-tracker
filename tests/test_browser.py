@@ -195,6 +195,45 @@ window.addEventListener('load',async()=>{
    click('[data-region=contract]');
    check(find('#workflow [name=resolve]')&&find('#workflow [name=rate]'),'contract fields');
    close();
+   await go('atlas');
+   click('[data-enterprise=site]');
+   const coords=find('#workflow');
+   coords.elements.district.value='Jaipur';
+   coords.elements.block.value='North';
+   coords.elements.latitude.value='26.9';
+   coords.elements.longitude.value='75.8';
+   coords.requestSubmit();
+   await wait(()=>find('.osm-pin'));
+   check(!find('#osm-window img'),'no map tile traffic by default');
+   click('.osm-pin');
+   check(find('#site-choices').textContent.includes('North'),'site detail');
+   await go('governance');
+   await wait(()=>find('#report-month'));
+   check(find('[data-enterprise=officer]'),'central delegation');
+   await go('builder');
+   click('[data-enterprise=right][data-num="0"]');
+   check(reportLayout.items[1]===0,'custom report order');
+   click('[data-enterprise=save-columns]');
+   check(preference('report-layout',{}).items[1]===0,'saved report');
+   await go('usage');
+   click('[data-enterprise=usage]');
+   find('#workflow [name=minutes]').value='120';
+   find('#workflow').requestSubmit();
+   await wait(()=>find('#usage-grid .meter'));
+   check(find('#usage-grid').textContent.includes('25%'),'utilisation');
+   await go('desk');
+   click('[data-enterprise=ticket]');
+   check(find('#workflow [name=channel]'),'intake channels');
+   close();
+   await go('procurement');
+   click('[data-enterprise=supply]');
+   check(find('#workflow [name=qty]'),'supply order');
+   close();
+   await go('field');
+   check(find('.field-controls [data-tool=scan]'),'field scanner');
+   const reg=await navigator.serviceWorker.ready;
+   check(reg.active&&await caches.match('/offline.html'),'offline resources');
+   check(!(await caches.match('/api/dashboard')),'private API never cached');
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });
@@ -221,7 +260,7 @@ window.addEventListener('load',async()=>{
     if(!document.querySelector('dialog[open] .mobile-menu [href="#floor"]'))throw Error('Mobile menu');
     document.querySelector('#dismiss').click();
     for(const page of ['overview','tasks','supplies','calibration','insights','equipment',
-                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders','command','register','lifecycle','assurance']){
+                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders','command','register','lifecycle','assurance','builder','field','procurement','governance','desk','usage','atlas']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
       if(page==='command')await wait(()=>document.querySelector('.raj-map polygon'));

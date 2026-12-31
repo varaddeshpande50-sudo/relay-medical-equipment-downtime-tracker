@@ -62,6 +62,8 @@ function inboxPage(){
   const visible=alertsNow();
   const list=visible.concat(data.plan.alerts.filter(a=>a.wake&&a.wake>data.as_of));
   const reminders=[
+    ...data.field.expiring.map(r=>`<a href="#procurement" class="secondary small">${esc(devices.get(r.equipment_id).asset_tag)} · Renewal · ${esc(r.contract_end)}</a>`),
+    ...data.field.custody.filter(r=>!r.returned&&r.due<todayISO()).map(r=>`<a href="#desk" class="secondary small">${esc(r.kind)} #${r.id} · Overdue</a>`),
     ...data.hospital.orders.filter(w=>w.sla?.active).map(w=>`<a href="#assurance" class="secondary small"><span>SLA breach</span> · ${workNumber(w.id)} · ${esc(w.asset_tag)}</a>`),
     ...data.faults.filter(f=>f.overdue).map(f=>command('inspect','Critical report #'+f.id+' overdue',f.id)),
     ...data.equipment.filter(d=>calibrationDue(d)||needsService(d)).map(d=>`<button class="secondary small" data-detail="${d.id}">${esc(d.asset_tag)} · ${[calibrationDue(d)?'Calibration':'',needsService(d)?'Service':''].filter(Boolean).join(' & ')}</button>`),

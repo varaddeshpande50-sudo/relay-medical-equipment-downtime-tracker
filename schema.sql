@@ -345,3 +345,66 @@ CREATE TABLE IF NOT EXISTS assessments (
     reason TEXT NOT NULL, reviewer INTEGER NOT NULL REFERENCES users,
     stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
 );
+
+-- Field service and purchasing, local to each facility
+CREATE TABLE IF NOT EXISTS closure_codes (
+    actor INTEGER PRIMARY KEY REFERENCES users, request TEXT NOT NULL, signature TEXT NOT NULL,
+    sent INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS helpdesk (
+    id INTEGER PRIMARY KEY, fault_id INTEGER UNIQUE NOT NULL REFERENCES faults,
+    channel TEXT NOT NULL, caller TEXT NOT NULL, operator INTEGER NOT NULL REFERENCES users,
+    stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS custody (
+    id INTEGER PRIMARY KEY, fault_id INTEGER NOT NULL REFERENCES faults,
+    equipment_id INTEGER NOT NULL REFERENCES equipment, kind TEXT NOT NULL,
+    vendor TEXT NOT NULL, reference TEXT NOT NULL, due TEXT NOT NULL, actor INTEGER REFERENCES users,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime')), returned TEXT, receiver INTEGER REFERENCES users,
+    receipt TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS active_custody ON custody(equipment_id,kind) WHERE returned IS NULL;
+CREATE TABLE IF NOT EXISTS utilisation (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER REFERENCES equipment, day TEXT NOT NULL,
+    minutes INTEGER NOT NULL, capacity INTEGER NOT NULL, cases INTEGER NOT NULL,
+    note TEXT NOT NULL, actor INTEGER REFERENCES users, UNIQUE(equipment_id,day)
+);
+CREATE TABLE IF NOT EXISTS supplies (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, supplier TEXT NOT NULL,
+    cost INTEGER NOT NULL, qty INTEGER NOT NULL, due TEXT NOT NULL, reference TEXT UNIQUE COLLATE NOCASE,
+    stage TEXT NOT NULL DEFAULT 'Draft', creator INTEGER REFERENCES users,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS deliveries (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment, supply INTEGER NOT NULL REFERENCES supplies,
+    actor INTEGER REFERENCES users, stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS renewals (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER REFERENCES equipment, previous TEXT NOT NULL,
+    contract TEXT NOT NULL, kind TEXT NOT NULL, until_day TEXT NOT NULL, cost INTEGER NOT NULL,
+    requested INTEGER REFERENCES users, decision TEXT, reviewer INTEGER REFERENCES users,
+    stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_renewal ON renewals(equipment_id) WHERE decision IS NULL;
+
+-- Shared government register lives in the primary database.
+CREATE TABLE IF NOT EXISTS facilities (
+    hospital INTEGER PRIMARY KEY, district TEXT NOT NULL, block TEXT NOT NULL,
+    latitude REAL NOT NULL, longitude REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS officers (
+    account INTEGER PRIMARY KEY REFERENCES users, level TEXT NOT NULL, district TEXT NOT NULL, block TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invoices (
+    id INTEGER PRIMARY KEY, hospital INTEGER NOT NULL, district TEXT NOT NULL, block TEXT NOT NULL,
+    supplier TEXT NOT NULL COLLATE NOCASE, reference TEXT NOT NULL COLLATE NOCASE,
+    source TEXT NOT NULL, amount INTEGER NOT NULL, stage TEXT NOT NULL, submitted TEXT NOT NULL,
+    stamp TEXT DEFAULT(datetime('now','localtime')), evidence BLOB NOT NULL, payment TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS billed_once ON invoices(hospital,source) WHERE stage!='Rejected';
+CREATE UNIQUE INDEX IF NOT EXISTS unique_invoice ON invoices(hospital,supplier,reference) WHERE stage!='Rejected';
+CREATE TABLE IF NOT EXISTS clearances (
+    id INTEGER PRIMARY KEY, invoice INTEGER REFERENCES invoices, level TEXT NOT NULL,
+    action TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL,
+    stamp TEXT DEFAULT(datetime('now','localtime'))
+);

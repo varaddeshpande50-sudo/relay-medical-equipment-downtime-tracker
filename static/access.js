@@ -29,6 +29,7 @@ async function startRelay(){
     authOptions=await readAPI('session');
     account=authOptions.user;
     if (!account) { showLogin(authOptions); return; }
+    if(account.role==='Officer'){await officerPortal();return;}
     if(account.role==='Vendor'){await vendorPortal();return;}
     document.body.dataset.role=account.role;
     document.body.classList.remove('locked');
@@ -105,7 +106,7 @@ function accountPanel(){
     ${hospitalAction('hospital','Hospital workspace')+hospitalAction('preferences','Personalise Relay')}
     <button class="primary" id="logout">Sign out</button><p class="error" role="alert"></p></div>`);
   $('#logout').onclick=async()=>{
-    try {await post('logout',{}); location.reload();}
+    try {await post('logout',{});clearFieldSetup(); location.reload();}
     catch(e){$('#dialog .error').textContent=e.message;}
   };
   if(isAdmin()){
@@ -140,7 +141,7 @@ function userForm(u){
     `${u?`<strong>${esc(u.name)} · ${esc(u.email)}</strong>
     <label>Status<select name="enabled"><option value="yes">Active</option><option value="no" ${!u.enabled?'selected':''}>Disabled</option></select></label>`
       :'<label>Name<input required name="name" maxlength="80"></label><label>Email<input required type="email" name="email" autocomplete="off" maxlength="254"></label>'}
-    <label>Role<select name="role">${(u?(u.role==='Vendor'?['Vendor']:['Viewer','Technician','Admin']):['Viewer','Technician','Admin','Vendor']).map(r=>`<option ${u?.role===r?'selected':''}>${r}</option>`).join('')}</select></label>
+    <label>Role<select name="role">${(u?(['Officer','Vendor'].includes(u.role)?[u.role]:['Viewer','Technician','Admin']):['Viewer','Technician','Admin','Vendor']).map(r=>`<option ${u?.role===r?'selected':''}>${r}</option>`).join('')}</select></label>
     <p class="muted">Viewers can read and download. Technicians can maintain records. Admins control access. Vendors see only their released work orders.</p>
     <label>${u?'Reset password':'Password'}<input type="password" name="password" minlength="12" maxlength="256" autocomplete="new-password" ${optional?'':'required'}></label>
     <p class="muted">At least 12 characters. ${u?'Leave blank to keep current password. Saving ends active sessions.':optional?'Leave blank for Google-only access with a Gmail or Workspace address.':''}</p>`,

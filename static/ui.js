@@ -20,6 +20,13 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  desk:['Service desk','Service desk','Manage complaints, off-site repairs and replacement units.'],
+  field:['Field tools','Mobile workspace','Capture field reports and manage offline sync.'],
+  usage:['Utilisation','Usage and idle time','Log daily activity without patient information.'],
+  procurement:['Procurement','Supply & renewals','Track equipment from order to receipt and review maintenance contracts.'],
+  governance:['Approvals','Compliance & approvals','Review hospital grades and verify invoices.'],
+  atlas:['Hospital map','Facility network','Locate enrolled hospitals and inspect their equipment.'],
+  builder:['Report builder','Report builder','Choose measures and export a grouped report.'],
   command:['Command centre','Command centre','Track live availability and critical faults across hospitals.'],
   lifecycle:['Lifecycle','Equipment lifecycle','Plan demand, check installation sites and manage custody.'],
   assurance:['Contracts & audit','Contracts & audit','Monitor deadlines and review vendor performance.'],
@@ -204,7 +211,7 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  const extra={command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
+  const extra={desk:serviceDesk,usage:usagePage,field:fieldTools,procurement:procurementPage,governance:governancePage,atlas:atlasPage,builder:reportPage,command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
   $('#view').innerHTML=extra[name]?extra[name]():name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?causeReport()+insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview'){
     setDashboard();
@@ -212,6 +219,9 @@ function render(){
     bindBreakdown();
   }
   if(name==='command')updateCommand();
+  if(name==='governance')loadGovernment();
+  if(name==='builder')drawReport();
+  if(name==='atlas')fitAtlas();
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
   observeSections();
@@ -236,6 +246,7 @@ async function refresh(quiet=false){
       if(['all','late','free'].includes(saved)||(account.role==='Technician'&&saved==='mine'))taskFilter=saved;
       document.body.classList.toggle('compact',preference('compact',false)===true);
     }
+    checkFieldAlerts();
     if(quiet){renderLiveStatus();updateInbox();} else render();
     if(data.country&&!recallData&&!recallLoading)loadRecalls();
   }catch(e){if(ticket===requestNumber){$('#error').textContent=`${e.message} Refresh to try again.`;$('#error').hidden=false;}}
@@ -406,7 +417,8 @@ startRelay();
 // Every 30 seconds: refresh device status so the summary stays current for all staff.
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
-  if(!account||account.role==='Vendor'||document.hidden||!navigator.onLine)return;
-  const busy=editGrid||$('#dialog').open||['guide','recalls','command','register'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  if(!account||['Vendor','Officer'].includes(account.role)||!navigator.onLine)return;
+  if(document.hidden&&!preference('alerts-enabled',false))return;
+  const busy=document.hidden||editGrid||$('#dialog').open||['guide','recalls','command','register','builder','atlas','usage','governance'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

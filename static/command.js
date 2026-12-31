@@ -71,7 +71,7 @@ function ranking(rows,key){
 }
 function commandPage(){
   return `<div id="command-room"><div class="control-strip"><div><small>RAJASTHAN / RELAY</small><h2>Command centre</h2></div>
-    <div class="tile-actions">${isAdmin()?regionButton('district','Set district'):''}${regionButton('screen','Full screen')}</div></div>
+    <div class="tile-actions">${data.field.sites.some(s=>s.hospital===data.hospital.id)?'<a class="secondary" href="#atlas">Hospital map</a>':isAdmin()?regionButton('district','Set district'):''}${regionButton('screen','Full screen')}</div></div>
     <div id="map-status" role="status">…</div><div id="regional-data"></div></div>`;
 }
 function paintNetwork(result){
