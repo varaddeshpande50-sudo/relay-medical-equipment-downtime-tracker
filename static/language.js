@@ -2,7 +2,7 @@
 
 // Translate interface copy locally, without replacing form nodes or submitting translated values.
 const hindiCopy={
-  Enterprise:'उद्यम', 'Field tools':'फ़ील्ड उपकरण','Mobile workspace':'मोबाइल कार्यक्षेत्र','Service desk':'शिकायत केंद्र',
+  'Ticket, unit or equipment':'टिकट, इकाई या उपकरण',Enterprise:'उद्यम', 'Field tools':'फ़ील्ड उपकरण','Mobile workspace':'मोबाइल कार्यक्षेत्र','Service desk':'शिकायत केंद्र',
   'Utilisation':'उपयोग','Procurement':'खरीद प्रबंधन','Approvals':'स्वीकृतियाँ','Hospital map':'अस्पताल मानचित्र','Report builder':'रिपोर्ट बनाएँ',
   'Log complaint':'शिकायत दर्ज करें','Complaint desk':'शिकायत कक्ष','Gate passes & standby units':'गेट पास और वैकल्पिक उपकरण',
   'Issue gate pass':'गेट पास जारी करें','Add standby':'वैकल्पिक उपकरण जोड़ें','Daily utilisation':'दैनिक उपयोग','Log usage':'उपयोग दर्ज करें',

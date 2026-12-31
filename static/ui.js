@@ -419,6 +419,6 @@ startRelay();
 setInterval(()=>{
   if(!account||['Vendor','Officer'].includes(account.role)||!navigator.onLine)return;
   if(document.hidden&&!preference('alerts-enabled',false))return;
-  const busy=document.hidden||editGrid||$('#dialog').open||['guide','recalls','command','register','builder','atlas','usage','governance'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  const busy=document.hidden||editGrid||$('#dialog').open||['guide','recalls','command','register','builder','atlas','usage','governance','desk'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

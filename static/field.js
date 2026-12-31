@@ -91,7 +91,7 @@ async function outbox(){
       ${i.label?`<p>${esc(i.label)} · ${esc(data.equipment.find(d=>d.label_code===i.label)?.name||'Unknown label')}</p>
       <button class="secondary" data-review-draft="${esc(i.reference)}">Confirm and sync</button>`:''}
       <p>${esc(i.payload.note)} ${i.payload.photo?' · Photo attached':''}</p>
-      <p class="error">${esc(i.error||'')}</p><button class="secondary" data-discard="${i.reference}">Delete draft</button></article>`).join('')||'No drafts waiting.'}
+      <p class="error">${esc(i.error||'')}</p><button class="secondary" data-discard="${esc(i.reference)}">Delete draft</button></article>`).join('')||'No drafts waiting.'}
       <button id="sync-now" class="primary">Sync now</button></div>`);
     document.querySelectorAll('[data-review-draft]').forEach(b=>b.onclick=async()=>{
       const item=items.find(i=>i.reference===b.dataset.reviewDraft);

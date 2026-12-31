@@ -247,8 +247,8 @@ def event_time(data):
 def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
-    if route in ('/api/transfer','/api/equipment/edit','/api/retire'):
-        fieldwork.block_dispatch(db,workshop.number(data.get('equipment_id')),route=='/api/retire')
+    if route in ('/api/transfer','/api/equipment/edit'):
+        operations.block_dispatch(db,workshop.number(data.get('equipment_id')))
     if route[5:] in planning.ACTIONS:
         return planning.change(db,route[5:],data,user)
     if route[5:] in workshop.ACTIONS:
@@ -592,16 +592,6 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                                 with closing(connect(primary)) as book:
                                     if book.execute('SELECT 1 FROM facilities WHERE hospital=?',(branch,)).fetchone():
                                         raise ValueError('The Super Admin updates enrolled locations in Facilities.')
-                            if route=='/api/lifecycle' and data.get('stage')=='Disposed':
-                                fieldwork.block_dispatch(db,workshop.number(data.get('equipment_id')),True)
-                            if route=='/api/shipment' and data.get('action')=='dispatch':
-                                row=db.execute("SELECT equipment_id FROM custody WHERE returned IS NULL").fetchall()
-                                if row:
-                                    with closing(connect(primary)) as book:
-                                        move=book.execute("SELECT device FROM consignments WHERE id=? AND origin=?",
-                                                          (workshop.number(data.get('id')),branch)).fetchone()
-                                    if move:
-                                        fieldwork.block_dispatch(db,move[0],True)
                             lifecycle.save(db,route,data,user,primary,branch)
                         elif route=='/api/branch':
                             hospitals.register(db,user,data,path,initialize,connect)

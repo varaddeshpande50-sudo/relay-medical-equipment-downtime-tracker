@@ -39,10 +39,17 @@ def restore(db, data, stamp, note):
                    [(i,stamp,note) for i in ids])
 
 
+def block_dispatch(db,key,retiring=False):
+    if db.execute("""SELECT 1 FROM custody WHERE equipment_id=? AND returned IS NULL
+                    AND (kind='Gate pass' OR ?)""",(key,retiring)).fetchone():
+        raise ValueError('Confirm the outstanding equipment return first.')
+
+
 def change_equipment(db,data,field,retire):
     device = data.get('equipment_id')
     active(db,device)
     if retire:
+        block_dispatch(db,device,True)
         if db.execute("""SELECT 1 FROM faults f WHERE equipment_id=? AND NOT EXISTS
                          (SELECT 1 FROM repairs WHERE fault_id=f.id AND kind='restored')""",(device,)).fetchone():
             raise ValueError('Close open faults before retiring equipment.')

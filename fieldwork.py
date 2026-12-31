@@ -75,12 +75,6 @@ def custody(db,d,uid):
         raise ValueError('An active record already exists for this device.') from None
 
 
-def block_dispatch(db,key,retiring=False):
-    if db.execute("""SELECT 1 FROM custody WHERE equipment_id=? AND returned IS NULL
-                    AND (kind='Gate pass' OR ?)""",(key,retiring)).fetchone():
-        raise ValueError('Confirm the outstanding equipment return first.')
-
-
 def supply(db,d,user,record):
     uid=user['id']
     action=d.get('action')

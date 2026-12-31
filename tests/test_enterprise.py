@@ -196,6 +196,25 @@ class Enterprise(Base):
         initialize(self.path,False)
         self.assertEqual(a('dashboard')['field']['sites'][0]['block'],'Amber')
 
+    def test_officer_scope_rejection_and_deactivation(self):
+        a=self.admin.call
+        a('site',self.site,201)
+        self.receive(self.admin)
+        bill=dict(kind='Supply',source_id=1,reference='REJ',cost='345.50',file=PROOF)
+        a('invoice',bill,201)
+        a('decision',dict(id=1,stage='Hospital',decision='Reject',reason='Incorrect document'),201)
+        a('invoice',bill,201)
+        items=a('oversight')['bills']
+        self.assertEqual([b['stage'] for b in items],['Hospital','Rejected'])
+        self.assertEqual(items[1]['history'][0]['reason'],'Incorrect document')
+        c=self.officer('District',0)
+        key=c.call('session')['user']['id']
+        admin2=Client(signed_in_app(self.path))
+        change=dict(action='edit',role='Officer',id=key,enabled=False)
+        admin2.call('team',change,400)
+        a('team',change,201)
+        c.call('oversight',status=401)
+
     def test_install_assets(self):
         for path in ('/app.webmanifest','/worker.js','/offline.html','/relay-192.png','/relay-512.png'):
             responses=[]

@@ -234,6 +234,38 @@ window.addEventListener('load',async()=>{
    const reg=await navigator.serviceWorker.ready;
    check(reg.active&&await caches.match('/offline.html'),'offline resources');
    check(!(await caches.match('/api/dashboard')),'private API never cached');
+   localStorage.setItem(fieldKey(),JSON.stringify({actor:account.id,workspace:data.workspace}));
+   const offlineFrame=document.createElement('iframe');
+   // Exercise exactly the cached fallback while the test server remains available.
+   offlineFrame.srcdoc=await (await caches.match('/offline.html')).text();
+   const loaded=new Promise(resolve=>offlineFrame.onload=resolve);
+   document.body.append(offlineFrame);
+   await loaded;
+   const offlineDoc=offlineFrame.contentDocument;
+   const offlineForm=offlineDoc.querySelector('form');
+   const isolatedKey='relay-field:'+offlineFrame.contentWindow.location.pathname;
+   if(offlineForm.hidden){
+     localStorage.setItem(isolatedKey,localStorage.getItem(fieldKey()));
+     const again=new Promise(resolve=>offlineFrame.onload=resolve);
+     offlineFrame.srcdoc=offlineFrame.srcdoc+' ';
+     await again;
+   }
+   const entryForm=offlineFrame.contentDocument.querySelector('form');
+   check(!entryForm.hidden,'offline profile');
+   entryForm.elements.label.value=data.equipment[0].label_code;
+   entryForm.elements.note.value='Offline inspection';
+   entryForm.requestSubmit();
+   await wait(()=>offlineFrame.contentDocument.querySelector('#status').textContent.startsWith('Saved.'));
+   offlineFrame.remove();localStorage.removeItem(isolatedKey);clearFieldSetup();
+   await syncQueue();
+   check((await myDrafts()).length===1,'unsigned offline work needs confirmation');
+   await outbox();
+   const oldConfirm=window.confirm;
+   window.confirm=()=>true;
+   click('[data-review-draft]');
+   window.confirm=oldConfirm;
+   await wait(()=>data.faults.some(f=>f.description==='Offline inspection'));
+   check(!(await myDrafts()).length,'offline capture confirmed and synced');
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });

@@ -26,6 +26,7 @@ document.addEventListener('click',async e=>{
 function serviceDesk(){
   const f=data.field,live=f.custody.filter(r=>!r.returned);
   return panel('Complaint desk',canWrite()?ent('ticket','Log complaint','','primary small'):'',
+    '<div class="sheet-tools"><input id="ticket-filter" type="search" placeholder="Ticket, unit or equipment" aria-label="Filter complaints"></div>'+
     boxList(f.helpdesk,t=>{
       const job=jobById(t.fault_id);
       return `<small>TK-${t.id} · ${esc(t.channel)} · ${esc(t.stamp)}</small>
@@ -39,6 +40,13 @@ function serviceDesk(){
       ${badge(r.returned?'Returned · '+r.returned:'Due · '+r.due,r.returned?'green':r.due<todayISO()?'coral':'amber')}
       <p>${esc(r.receipt||'')}</p>${actionRow(ent('printpass','Print pass',r.id)+(!r.returned&&isAdmin()?ent('return','Verify return',r.id):''))}`));
 }
+document.addEventListener('input',e=>{
+  if(e.target.id!=='ticket-filter')return;
+  const term=e.target.value.toLowerCase().trim();
+  e.target.closest('.work-panel').querySelectorAll('.brief').forEach(card=>{
+    card.hidden=!card.textContent.toLowerCase().includes(term);
+  });
+});
 function usagePage(){
   const list=data.field.utilisation;
   return panel('Daily utilisation',canWrite()?ent('usage','Log usage','','primary small'):'',
