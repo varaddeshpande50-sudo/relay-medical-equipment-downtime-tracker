@@ -20,6 +20,10 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  command:['Command centre','Command centre','Track live availability and critical faults across hospitals.'],
+  lifecycle:['Lifecycle','Equipment lifecycle','Plan demand, check installation sites and manage custody.'],
+  assurance:['Contracts & audit','Contracts & audit','Monitor deadlines and review vendor performance.'],
+  register:['Data table','Equipment data table','Filter, resize, save and export views.'],
   health:['Fleet health','Fleet health','Review failure patterns, device history and technician capacity.'],
   orders:['Work orders','Work orders','Issue work, coordinate vendors and review signed completions.'],
   budget:['Budgets','Department budgets','Track repair spending and forecasts for the current financial year.'],
@@ -200,13 +204,14 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  const extra={health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
+  const extra={command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
   $('#view').innerHTML=extra[name]?extra[name]():name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?causeReport()+insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview'){
     setDashboard();
     if($('#trend-day'))bindTrend(data.daily);
     bindBreakdown();
   }
+  if(name==='command')updateCommand();
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
   observeSections();
@@ -339,7 +344,7 @@ function detail(id){
   modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    ${registerActions(d)}${d.retired_at?"":receiptRow(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
+    ${assetPassport(d)}${registerActions(d)}${d.retired_at?"":receiptRow(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
     <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
   $('#dialog').dataset.asset=id;
   $('#dialog').classList.add('drawer');
@@ -402,6 +407,6 @@ startRelay();
 // Pages with their own inputs only update the live status, so nothing being typed is lost.
 setInterval(()=>{
   if(!account||account.role==='Vendor'||document.hidden||!navigator.onLine)return;
-  const busy=editGrid||$('#dialog').open||['guide','recalls'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  const busy=editGrid||$('#dialog').open||['guide','recalls','command','register'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

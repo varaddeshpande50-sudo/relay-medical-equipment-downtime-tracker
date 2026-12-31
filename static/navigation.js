@@ -1,11 +1,11 @@
 'use strict';
 
 const navGroups={
-  Operations:['overview','inbox','tasks','orders','handover','planner','maintenance'],
-  Assets:['equipment','floor','supplies','purchasing','calibration','recalls'],
-  Reports:['health','insights','costs','budget','events']
+  Operations:['overview','command','inbox','tasks','orders','handover','planner','maintenance'],
+  Assets:['equipment','register','lifecycle','floor','supplies','purchasing','calibration','recalls'],
+  Reports:['assurance','health','insights','costs','budget','events']
 };
-const navIcons={health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
+const navIcons={command:"pulse",lifecycle:"history",assurance:"shield",register:"layers",health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
   maintenance:'clock',equipment:'device',floor:'clinic',supplies:'box',purchasing:'plus',calibration:'check',
   recalls:'shield',insights:'layers',costs:'book',events:'history'};
 function updateInbox(){

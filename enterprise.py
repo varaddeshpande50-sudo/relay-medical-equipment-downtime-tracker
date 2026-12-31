@@ -1,6 +1,7 @@
 """Branch-local service orders, vendor access, financial years and activity."""
 from datetime import date
 
+import contracts
 import dispatch
 import planning
 from workshop import number, text, open_fault
@@ -25,7 +26,13 @@ def orders(db, vendor=None):
         returned.setdefault(r['work_id'],[]).append(dict(r))
     ratings=dict(db.execute('SELECT work_id,rating FROM work_ratings'))
     visible={}
+    clocks=contracts.timers(db)
     for row in rows:
+        if row['id'] in clocks:
+            row['sla']=clocks[row['id']]
+            if vendor:
+                for attr in ('proposed','decision','reason','amount'):
+                    row['sla'].pop(attr)
         if vendor:
             for key in ('fault_id','creator','requested','vendor','approved_by','approver','reviewer','closed_by','signed_by'):
                 row.pop(key)
@@ -69,8 +76,12 @@ def work(db,d,user):
         open_fault(db,row['fault_id'])
         if row['vendor'] and row['vendor'] not in {v['id'] for v in vendors(db)}:
             raise ValueError('The vendor account is disabled.')
+        contracts.release(db,row,d.get('contract_id'))
         db.execute(f"UPDATE work_orders SET approved_by=?,approved_at={now},state='Approved' WHERE id=?",(uid,key))
+    elif action in ('acknowledge','attend') and state=='Approved':
+        contracts.milestone(db,row,user,action)
     elif action=='sign' and state=='Approved' and (external or (not row['vendor'] and user['role']=='Technician')):
+        contracts.milestone(db,row,user,action)
         db.execute(f"""UPDATE work_orders SET signed_by=?,signed_at={now},completion=?,state='Signed'
                        WHERE id=?""",(uid,text(d.get('completion'),800),key))
         planning.admins(db,f'WO-{key:05} signed and ready for review','orders')

@@ -1,0 +1,115 @@
+'use strict';
+
+// Translate interface copy locally, without replacing form nodes or submitting translated values.
+const hindiCopy={
+  'Welcome back':'फिर से स्वागत है','Sign in with an account added by your administrator.':'व्यवस्थापक द्वारा जोड़े गए खाते से साइन इन करें।',
+  'Create your admin account':'अपना व्यवस्थापक खाता बनाएँ','Setup code':'सेटअप कोड','Your name':'आपका नाम','Create administrator':'व्यवस्थापक बनाएँ',
+  'Use the one-time setup code printed in your Relay terminal.':'Relay टर्मिनल में दिखाया गया एक बार का सेटअप कोड डालें।','At least 12 characters':'कम से कम 12 अक्षर',
+  'Sign in':'साइन इन','Sign out':'साइन आउट',Email:'ईमेल',Password:'पासवर्ड',Account:'खाता',Light:'हल्का',Dark:'गहरा',System:'सिस्टम',
+  'My account':'मेरा खाता','Manage users':'उपयोगकर्ता प्रबंधन',Admin:'व्यवस्थापक',Viewer:'दर्शक',Technician:'तकनीशियन','Super Admin':'मुख्य व्यवस्थापक',
+  Workspace:'कार्यक्षेत्र',Operations:'संचालन',Assets:'संपत्तियाँ',Reports:'रिपोर्ट',Favourites:'पसंदीदा',Overview:'सारांश',
+  'Equipment overview':'उपकरण सारांश','Fleet health':'उपकरणों की स्थिति','Work orders':'कार्य आदेश',Budgets:'बजट','Department budgets':'विभागीय बजट',
+  Handovers:'कार्य हस्तांतरण','Shift handovers':'पाली हस्तांतरण',Inbox:'इनबॉक्स','Notification centre':'सूचना केंद्र',Purchasing:'खरीद',
+  'Purchasing & forecasts':'खरीद और पूर्वानुमान',Planner:'योजनाकार','Weekly planner':'साप्ताहिक योजना','Floor plan':'मंज़िल का नक्शा',
+  Insights:'विश्लेषण','Equipment insights':'उपकरण विश्लेषण','Spare parts':'पुर्ज़े',Calibration:'अंशांकन','Calibration register':'अंशांकन रजिस्टर',
+  Tasks:'कार्य','Repair tasks':'मरम्मत कार्य','Costs & coverage':'खर्च और कवरेज',Equipment:'उपकरण','Equipment register':'उपकरण रजिस्टर',
+  Maintenance:'रखरखाव','Preventive maintenance':'निवारक रखरखाव','Event log':'घटना विवरण',Recalls:'रिकॉल','Recalls & safety alerts':'रिकॉल और सुरक्षा सूचनाएँ',
+  'Project guide':'परियोजना मार्गदर्शिका',Scan:'स्कैन',Approve:'स्वीकृत करें','Sign off':'हस्ताक्षर',Search:'खोजें',More:'और',Outbox:'आउटबॉक्स',
+  'Command centre':'कमान केंद्र',Lifecycle:'जीवनचक्र','Equipment lifecycle':'उपकरण जीवनचक्र','Contracts & audit':'अनुबंध और लेखापरीक्षा',
+  'Data table':'डेटा तालिका','Equipment data table':'उपकरण डेटा तालिका','Equipment table':'उपकरण तालिका','Set district':'ज़िला चुनें',
+  'Track live availability and critical faults across hospitals.':'अस्पतालों की उपलब्धता और गंभीर खराबियाँ देखें।',
+  'Monitor deadlines and review vendor performance.':'समय-सीमाएँ और विक्रेता का प्रदर्शन देखें।',
+  'Plan demand, check installation sites and manage custody.':'माँग की योजना बनाएँ, स्थापना स्थल जाँचें और अभिरक्षा संभालें।',
+  'Filter, resize, save and export views.':'फ़िल्टर करें, आकार बदलें, सहेजें और निर्यात करें।',
+  'Set department':'विभाग बदलें','Save view':'दृश्य सहेजें','Saved views':'सहेजे गए दृश्य','All statuses':'सभी स्थितियाँ','All departments':'सभी विभाग',
+  Reset:'रीसेट',Selected:'चयनित','Select all':'सभी चुनें',Name:'नाम','Asset tag':'संपत्ति टैग',Department:'विभाग',Model:'मॉडल',
+  'Serial number':'क्रम संख्या','Availability %':'उपलब्धता %','Lifetime repairs (₹)':'कुल मरम्मत खर्च (₹)',
+  'Full screen':'पूर्ण स्क्रीन','Exit full screen':'पूर्ण स्क्रीन बंद करें',Rajasthan:'राजस्थान',Availability:'उपलब्धता','Active devices':'सक्रिय उपकरण',
+  'Critical faults':'गंभीर खराबियाँ','Hospital SLA breaches':'अस्पताल में SLA उल्लंघन','Schematic · current availability':'सांकेतिक मानचित्र · वर्तमान उपलब्धता',
+  'Live alerts':'ताज़ा सूचनाएँ','No active alerts':'कोई सक्रिय चेतावनी नहीं','District ranking':'ज़िला रैंकिंग',Hospitals:'अस्पताल',Departments:'विभाग',
+  'All districts':'सभी ज़िले',Unassigned:'आवंटित नहीं','No data':'डेटा नहीं',District:'ज़िला',
+  'Demand planning':'माँग योजना','New forecast':'नया पूर्वानुमान','Hospital transfers':'अस्पतालों के बीच हस्तांतरण','Confirm receipt':'प्राप्ति की पुष्टि',
+  'Monthly workload ÷ capacity per device, adjusted for growth. Stock matches equipment name or model in the department.':'मासिक कार्यभार को प्रति उपकरण क्षमता से भाग देकर वृद्धि जोड़ें। विभाग में नाम या मॉडल के अनुसार स्टॉक गिना जाता है।',
+  'The Super Admin starts transfers from a device passport.':'मुख्य व्यवस्थापक उपकरण पासपोर्ट से हस्तांतरण शुरू करते हैं।',
+  'Commissioning & disposal':'संचालन की मंज़ूरी और निपटान','Equipment name or model':'उपकरण का नाम या मॉडल','Monthly workload':'मासिक कार्यभार',
+  'Monthly capacity per device':'प्रति उपकरण मासिक क्षमता','Growth %':'वृद्धि %',Required:'आवश्यक','Site readiness':'स्थल की तैयारी',Power:'बिजली',
+  Space:'स्थान',Infrastructure:'बुनियादी ढाँचा','Trained operator':'प्रशिक्षित संचालक','Record installation':'स्थापना दर्ज करें','Pass inspection':'निरीक्षण पास करें',
+  'Accept commissioning':'संचालन स्वीकार करें','Propose condemnation':'अनुपयोगी घोषित करने का प्रस्ताव','Approve with committee record':'समिति के अभिलेख सहित स्वीकृत करें',
+  'Reject proposal':'प्रस्ताव अस्वीकार करें','Record auction':'नीलामी दर्ज करें','Certify disposal':'निपटान प्रमाणित करें','Transfer to hospital':'अस्पताल भेजें',
+  'Record reference and notes':'संदर्भ और टिप्पणियाँ','All four checks are required before installation.':'स्थापना से पहले चारों जाँच आवश्यक हैं।',
+  'Destination hospital':'प्राप्तकर्ता अस्पताल','Transfer reference':'हस्तांतरण संदर्भ','Approve & dispatch':'स्वीकृत करके भेजें','Cancel transfer':'हस्तांतरण रद्द करें',
+  'Auction proceeds (₹)':'नीलामी राशि (₹)','Digital passport':'डिजिटल पासपोर्ट','Lifecycle history':'जीवनचक्र का इतिहास','Purchase cost':'खरीद मूल्य',
+  'Lifetime repairs':'कुल मरम्मत खर्च',Registered:'पंजीकृत',Checklist:'जाँच सूची',Ready:'तैयार',Installed:'स्थापित',Inspected:'निरीक्षित',Accepted:'स्वीकृत',
+  Proposed:'प्रस्तावित','Committee approval':'समिति की मंज़ूरी',Auction:'नीलामी',Disposed:'निपटान पूर्ण',Rejected:'अस्वीकृत',Received:'प्राप्त',
+  'Transfer requested':'हस्तांतरण अनुरोध',Dispatched:'भेजा गया',Requested:'अनुरोधित',Cancelled:'रद्द',
+  'Service agreements':'सेवा अनुबंध','Set terms':'शर्तें तय करें','Vendor scorecards':'विक्रेता मूल्यांकन','Deadlines & reviews':'समय-सीमा और समीक्षा',
+  'Evidence centre':'साक्ष्य केंद्र','Download inspection ZIP':'निरीक्षण ZIP डाउनलोड करें','Inspection records, approvals and supporting files for this hospital. Keep exports private.':'इस अस्पताल के निरीक्षण, स्वीकृतियाँ और सहायक दस्तावेज़। निर्यात निजी रखें।',
+  'Hours from release to acknowledgement, attendance and signed completion. Vendor proposals use the longest delay per order, rounded up to whole hours. No automatic deductions.':'आदेश जारी होने से पुष्टि, उपस्थिति और कार्य पूरा होने तक समय घंटों में है। प्रस्ताव में सबसे लंबी देरी अगले पूरे घंटे तक गिनी जाती है। कोई स्वचालित कटौती नहीं होती।',
+  'Saving the same vendor and contract name replaces future terms only. One default per hospital.':'एक ही विक्रेता और अनुबंध नाम की नई शर्तें केवल भविष्य में लागू होंगी। हर अस्पताल का एक डिफ़ॉल्ट है।',
+  'No closed vendor orders.':'कोई बंद विक्रेता आदेश नहीं।',Vendor:'विक्रेता',Closed:'बंद','Mean hours':'औसत घंटे','Quality / 10':'गुणवत्ता / 10',Scope:'दायरा',
+  'Hospital default':'अस्पताल का डिफ़ॉल्ट','Contract name':'अनुबंध नाम',Contract:'अनुबंध','Acknowledge (h)':'पुष्टि (घंटे)','Attend (h)':'उपस्थिति (घंटे)',
+  'Resolve (h)':'समाधान (घंटे)','Penalty per started hour (₹)':'प्रति आरंभित घंटा दंड (₹)','Maximum per order (₹)':'प्रति आदेश अधिकतम (₹)',
+  Acknowledge:'पुष्टि करें',Attend:'उपस्थिति',Resolve:'समाधान','Record attendance':'उपस्थिति दर्ज करें','Review penalty':'दंड की समीक्षा',
+  'SLA breach':'SLA उल्लंघन','Proposed penalty':'प्रस्तावित दंड',Cap:'सीमा',Waive:'माफ़ करें',Confirm:'पुष्टि करें',Decision:'निर्णय',Reason:'कारण',
+  'Record a final decision':'अंतिम निर्णय दर्ज करें','New work order':'नया कार्य आदेश','Approve & release':'स्वीकृत और जारी करें','Sign completion':'कार्य पूर्ण होने पर हस्ताक्षर',
+  'Review & close':'समीक्षा करके बंद करें','Return for correction':'सुधार के लिए लौटाएँ','Cancel order':'आदेश रद्द करें','Add update':'अपडेट जोड़ें','Save draft':'मसौदा सहेजें',
+  'Internal team':'आंतरिक दल','Work scope':'कार्य का विवरण','Assigned to':'आवंटित','Internal technicians':'आंतरिक तकनीशियन',
+  'Fleet availability':'उपकरण उपलब्धता',Unavailable:'अनुपलब्ध',Available:'उपलब्ध','Out of service':'सेवा से बाहर','In repair':'मरम्मत जारी',Retired:'सेवानिवृत्त',
+  'Service reminders':'सेवा अनुस्मारक','Working hours lost':'काम के खोए घंटे','Daily downtime':'दैनिक डाउनटाइम','Add equipment':'उपकरण जोड़ें','Scan QR':'QR स्कैन करें',
+  'Report a problem':'समस्या दर्ज करें','Report problem':'समस्या दर्ज करें','Mark fixed':'ठीक चिह्नित करें','Update repair':'मरम्मत अपडेट करें',
+  'Save device':'उपकरण सहेजें','Save update':'अपडेट सहेजें','Save offline':'ऑफ़लाइन सहेजें',History:'इतिहास','QR label':'QR लेबल','Fault history':'खराबी का इतिहास',
+  'No faults recorded.':'कोई खराबी दर्ज नहीं।',Priority:'प्राथमिकता',Critical:'गंभीर',High:'उच्च',Normal:'सामान्य',Low:'कम',New:'नया',Review:'समीक्षा',
+  'In progress':'प्रगति में','Waiting for parts':'पुर्ज़ों की प्रतीक्षा',Resolved:'हल हुआ',Location:'स्थान',Status:'स्थिति',Event:'घटना',Details:'विवरण',
+  'Recorded at':'दर्ज समय','Export CSV':'CSV निर्यात','Import Excel':'Excel आयात',Save:'सहेजें',Cancel:'रद्द करें',Close:'बंद करें',Print:'प्रिंट',
+  'Edit details':'विवरण बदलें','Add details':'विवरण जोड़ें','Edit profile':'प्रोफ़ाइल बदलें','Upload manual':'मार्गदर्शिका अपलोड करें',Certificate:'प्रमाणपत्र',
+  'Calibration history':'अंशांकन इतिहास','Record calibration':'अंशांकन दर्ज करें','Compare costs':'खर्च की तुलना',Customize:'अनुकूलित करें','Changes saved':'बदलाव सहेजे गए',
+  'Primary hospital':'मुख्य अस्पताल','Hospital workspace':'अस्पताल कार्यक्षेत्र','Add hospital':'अस्पताल जोड़ें','Personalise Relay':'Relay अनुकूलित करें',
+  'Local SQLite database':'स्थानीय SQLite डेटाबेस','Toggle sidebar':'साइडबार दिखाएँ या छिपाएँ','All':'सभी','Today':'आज',Refresh:'ताज़ा करें'
+};
+(()=>{
+  let hindi=false;
+  try{hindi=localStorage.getItem('relay-language')==='hi';}catch{}
+  const button=document.getElementById('language'),original=new WeakMap();
+  const translate=s=>{
+    const key=s.trim();
+    if(Object.hasOwn(hindiCopy,key))return s.replace(key,hindiCopy[key]);
+    const m=key.match(/^(.*?)((?: · \d+| [↑↓]| · max 4 MiB| ▾))$/);
+    return m&&Object.hasOwn(hindiCopy,m[1])?s.replace(m[1],hindiCopy[m[1]]):s;
+  };
+  function apply(root){
+    if(root.nodeType===3){
+      const parent=root.parentElement;
+      if(!parent||parent.closest('textarea,script,style,svg,#language,code,pre,.note,.asset,.work-note p,td:not(:has(.badge)),[translate=no]'))return;
+      const previous=original.get(root);
+      const source=previous&&root.data===previous.result?previous.source:root.data;
+      const result=hindi?translate(source):source;
+      if(result!==root.data){
+        if(parent.tagName==='OPTION'&&!parent.hasAttribute('value'))parent.value=parent.textContent;
+        original.set(root,{source,result});root.data=result;
+      }
+    }else if(root.nodeType===1){
+      for(const attr of ['placeholder','aria-label','title']){
+        if(!root.hasAttribute(attr))continue;
+        const saved=root.getAttribute('data-en-'+attr)||root.getAttribute(attr);
+        if(translate(saved)!==saved){
+          root.setAttribute('data-en-'+attr,saved);
+          root.setAttribute(attr,hindi?translate(saved):saved);
+        }
+      }
+      root.childNodes.forEach(apply);
+    }
+  }
+  const observer=new MutationObserver(changes=>{
+    if(!hindi)return;
+    for(const change of changes)if(change.type==='characterData')apply(change.target);else change.addedNodes.forEach(apply);
+  });
+  function select(){
+    document.documentElement.lang=hindi?'hi':'en';
+    button.lang=hindi?'en':'hi';button.textContent=hindi?'English':'हिन्दी';
+    observer.disconnect();
+    apply(document.body);
+    if(hindi)observer.observe(document.body,{childList:true,subtree:true,characterData:true});
+  }
+  button.onclick=()=>{hindi=!hindi;try{localStorage.setItem('relay-language',hindi?'hi':'en');}catch{}select();};
+  select();
+})();

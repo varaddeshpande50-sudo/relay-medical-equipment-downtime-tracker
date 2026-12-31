@@ -1,0 +1,61 @@
+/* Regional monitoring and lifecycle */
+.control-strip,.passport {
+  color:white;background:radial-gradient(ellipse at 84% -80%,#29b59c,transparent 68%),linear-gradient(110deg,#0e3046,#05695f);
+  border-radius:20px;padding:20px 24px;
+}
+.control-strip,.map-key,.sheet-tools,.deadline p {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.control-strip,.deadline p {justify-content:space-between}
+.control-strip h2,.details .passport h3,.details .passport p,.details .passport small,.control-strip small {color:white!important;margin:6px 0}
+.control-strip small,.passport small {letter-spacing:.12em;font-weight:650}
+#map-status {color:var(--accent);font-size:12px;padding:12px 4px;font-variant-numeric:tabular-nums}
+.region-kpis,.map-pair {display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:15px}
+.region-kpis article {display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:18px;color:var(--muted);overflow-wrap:anywhere}
+.region-kpis strong {font-size:clamp(22px,2.1vw,38px);font-variant-numeric:tabular-nums;color:var(--ink)}
+.region-kpis article:first-child strong {color:var(--accent)}
+.map-pair {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.map-pair .work-panel {margin:0;min-width:0}
+.map-pair .work-head,.map-pair .tile-actions {flex-wrap:wrap;max-width:100%}
+.map-pair select,.sheet-tools :is(input,select) {max-width:100%;padding:9px 10px;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:10px}
+.raj-map {display:block;width:100%;max-height:52vh;margin:6px auto;background:radial-gradient(var(--line) .75px,transparent .9px);background-size:12px 12px;border-radius:16px}
+.raj-map polygon {stroke:var(--surface);stroke-width:1.8;stroke-linejoin:round;cursor:pointer}
+.raj-map text {text-anchor:middle;pointer-events:none;font-weight:650}
+.raj-map g:is(:focus,:hover,[aria-pressed=true]) polygon {stroke:#172d58;stroke-width:4;filter:drop-shadow(0 3px 4px #113b5530)}
+.map-key {margin:12px 0;font-size:12px}
+.map-key i {display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.rankings {max-height:56vh;overflow:auto}
+.rank {display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) 56px 32px;gap:10px;padding:14px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rank button {overflow-wrap:anywhere;text-align:left;white-space:normal}
+.rank div div,.rank div i {display:block;background:var(--wash);height:6px;border-radius:8px;margin-top:6px}
+.deadline {padding:12px;background:var(--wash);border-radius:12px;font-variant-numeric:tabular-nums}
+.deadline p {font-size:13px;gap:4px}
+.breached {color:#c43d32}
+body[data-theme=dark] .breached {color:#ff9887}
+.sheet-scroll {max-width:100%;overflow:auto;max-height:63vh;border-radius:10px;border:1px solid var(--line)}
+.sheet-scroll table {table-layout:fixed;border-collapse:separate;border-spacing:0}
+.sheet-scroll th {background:var(--wash);position:sticky;top:0;z-index:2}
+.sheet-scroll :is(th,td) {border-right:1px solid var(--line);white-space:normal;overflow-wrap:anywhere}
+.sheet-scroll [data-resize] {position:absolute;right:0;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none}
+.sheet-scroll [data-resize]:is(:hover,:focus) {background:var(--accent)}
+.sheet-tools>* {flex:1 1 140px;min-width:0}
+.sheet-tools .secondary {flex:0 0 auto}
+body.monitor-mode :is(.rail,.topline,#mobile-nav,.pagehead,#down-alert) {display:none!important}
+body.monitor-mode main {margin:0!important;width:100%}
+body.monitor-mode .content {max-width:none;padding:16px}
+body.monitor-mode [data-region=screen]::before {content:"×  "}
+body[data-view=register] .work-panel {min-width:0;max-width:100%}
+@media(max-width:1050px) {
+  .map-pair {grid-template-columns:minmax(0,1fr)}
+  .region-kpis {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:650px) {
+  .region-kpis {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .region-kpis article {padding:12px;gap:6px;font-size:12px}
+  .region-kpis article:last-child {grid-column:1/-1;flex-direction:row;align-items:center}
+  .rank {gap:5px;font-size:12px}
+  .control-strip,.passport {padding:16px}
+  .sheet-scroll table {display:table}
+  .sheet-scroll thead {display:table-header-group}
+  .sheet-scroll tbody {display:table-row-group}
+  .sheet-scroll tr {display:table-row}
+  .sheet-scroll :is(th,td) {display:table-cell}
+}

@@ -193,7 +193,7 @@ def enrich(db, devices, faults, now):
     for row in db.execute('SELECT * FROM calibrations ORDER BY id DESC'):
         days=(calendar_date(row['due'])-now.date()).days
         assets[row['equipment_id']]['calibrations'].append(dict(row,days=days,alert=days<=row['reminder']))
-    for row in db.execute("SELECT id,fault_id,equipment_id,category,stamp FROM documents WHERE category!='certificate'"):
+    for row in db.execute("SELECT id,fault_id,equipment_id,category,stamp FROM documents WHERE category='manual' OR category='photo'"):
         if row['fault_id']:
             tasks[row['fault_id']]['photos'].append(dict(row))
         else:

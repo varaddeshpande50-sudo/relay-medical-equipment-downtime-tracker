@@ -15,10 +15,10 @@ function hospitalMenu(){
 
 function workCard(w,vendor=false){
   const canComment=(vendor||canWrite())&&['Approved','Signed'].includes(w.state);
-  const sign=w.state==='Approved'&&(vendor||(!w.vendor&&account.role==='Technician'));
+  const sign=w.state==='Approved'&&(!w.sla||w.sla.steps[1].done)&&(vendor||(!w.vendor&&account.role==='Technician'));
   return `<article class="brief order-card"><div class="work-head"><b>${workNumber(w.id)}</b>${badge(w.state,w.state==='Closed'?'green':w.state==='Draft'?'amber':'blue')}</div>
     <h3>${esc(w.device)} · ${esc(w.asset_tag)}</h3><small>${esc(w.supplier||'Internal team')} · ${esc(w.created)}</small>
-    <p>${esc(w.scope)}</p>
+    <p>${esc(w.scope)}</p>${deadlinePanel(w,vendor)}
     ${vendor?'':'<small>Fault #'+w.fault_id+'</small> '+command('inspect','View repair',w.fault_id)+'<p>Requested by '+esc(w.requested)+'</p>'}
     ${w.approved_at?`<p>Approved ${vendor?'':'by '+esc(w.approver)} · ${esc(w.approved_at)}</p>`:''}
     ${w.notes.map(n=>`<div class="work-note"><small>${esc(n.name)} · ${esc(n.stamp)}</small><p>${esc(n.note)}</p></div>`).join('')}
@@ -59,13 +59,13 @@ function workForm(id){
     'Save draft','work',v=>({...v,action:'create',fault_id:+v.fault_id,vendor:+v.vendor||null}),()=>location.hash='#orders');
 }
 function workDecision(action,id){
-  const title={approve:'Approve & release',sign:'Sign completion',close:'Review & close',return:'Return for correction',cancel:'Cancel order',note:'Add update'}[action];
-  const fields=action==='return'?'<label>Reason shared with the signer<textarea required name="reason" maxlength="500"></textarea></label>':
+  const title={acknowledge:'Acknowledge',attend:'Record attendance',approve:'Approve & release',sign:'Sign completion',close:'Review & close',return:'Return for correction',cancel:'Cancel order',note:'Add update'}[action];
+  const fields=action==='approve'?contractPicker(id):action==='return'?'<label>Reason shared with the signer<textarea required name="reason" maxlength="500"></textarea></label>':
     action==='close'?inputField('Repair quality out of 10 (optional)','rating','number','','min="1" max="10" step="1"'):
     action==='sign'||action==='note'?`<label>${action==='sign'?'Completion summary':'Shared update'}<textarea name="${action==='sign'?'completion':'note'}" required maxlength="${action==='sign'?800:500}"></textarea></label>`:'';
   const body=`<p>${esc(account.name)} · ${workNumber(id)}</p>${fields}
     <label class="check-row"><input type="checkbox" required>I confirm this action under my account.</label>`;
-  if(account.role!=='Vendor')return workflow(title,body,title,'work',v=>({...v,id,action,rating:v.rating?+v.rating:null}));
+  if(account.role!=='Vendor')return workflow(title,body,title,'work',v=>({...v,id,action,contract_id:+v.contract_id||null,rating:v.rating?+v.rating:null}));
   $('#vendor-form').innerHTML=`<form class="form panel"><h2>${title}</h2>${body}<p class="error"></p>
     <div class="tile-actions">${hospitalAction('vendor-refresh','Cancel')}<button class="primary">${title}</button></div></form>`;
   const form=$('#vendor-form form');
@@ -285,7 +285,7 @@ document.addEventListener('click',async e=>{
   if(!b||!account)return;
   const act=b.dataset.hospital,key=b.dataset.ref,id=Number(key);
   try{
-    if(['note','approve','cancel','sign','close','return'].includes(act))return workDecision(act,id);
+    if(['acknowledge','attend','note','approve','cancel','sign','close','return'].includes(act))return workDecision(act,id);
     switch(act){
       case 'vendor-refresh':await vendorPortal();break;
       case 'vendor-logout':await post('logout',{});location.reload();break;

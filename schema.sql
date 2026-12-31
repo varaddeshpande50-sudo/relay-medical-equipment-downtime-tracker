@@ -309,3 +309,38 @@ CREATE TABLE IF NOT EXISTS work_ratings (
     work_id INTEGER PRIMARY KEY REFERENCES work_orders,
     rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10)
 );
+
+-- Hospital-local commissioning, inspections and contract history.
+CREATE TABLE IF NOT EXISTS asset_events (
+    id INTEGER PRIMARY KEY, equipment_id INTEGER NOT NULL REFERENCES equipment,
+    stage TEXT NOT NULL, note TEXT NOT NULL, actor INTEGER NOT NULL REFERENCES users,
+    document INTEGER REFERENCES documents, stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS forecasts (
+    id INTEGER PRIMARY KEY, department TEXT NOT NULL, kind TEXT NOT NULL, volume INTEGER NOT NULL,
+    capacity INTEGER NOT NULL, growth INTEGER NOT NULL, actor INTEGER REFERENCES users,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+-- Only the primary database acts as the transfer register.
+CREATE TABLE IF NOT EXISTS consignments (
+    id INTEGER PRIMARY KEY, origin INTEGER NOT NULL, destination INTEGER NOT NULL,
+    device INTEGER NOT NULL, snapshot TEXT NOT NULL, state TEXT NOT NULL,
+    received INTEGER, reference TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_shipment ON consignments(origin,device)
+    WHERE state IN ('Requested','Dispatched');
+CREATE TABLE IF NOT EXISTS contracts (
+    id INTEGER PRIMARY KEY, vendor INTEGER REFERENCES vendors(account),
+    title TEXT NOT NULL, ack INTEGER NOT NULL, attend INTEGER NOT NULL, resolve INTEGER NOT NULL,
+    rate INTEGER NOT NULL, cap INTEGER NOT NULL, actor INTEGER NOT NULL REFERENCES users,
+    created TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS clocks (
+    work_id INTEGER PRIMARY KEY REFERENCES work_orders, contract_id INTEGER NOT NULL REFERENCES contracts,
+    acknowledged TEXT, attended TEXT
+);
+CREATE TABLE IF NOT EXISTS assessments (
+    work_id INTEGER PRIMARY KEY REFERENCES clocks, decision TEXT NOT NULL, amount INTEGER NOT NULL,
+    reason TEXT NOT NULL, reviewer INTEGER NOT NULL REFERENCES users,
+    stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);

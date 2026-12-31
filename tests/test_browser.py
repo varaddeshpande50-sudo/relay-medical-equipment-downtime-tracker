@@ -155,6 +155,41 @@ window.addEventListener('load',async()=>{
    find('#preferences').requestSubmit();
    check(document.body.dataset.accent==='blue','accent');
    check(find('#hospital-feed'),'live feed');
+   await go('command');
+   await wait(()=>find('.raj-map polygon'));
+   check(find('.raj-map').querySelectorAll('polygon').length===41,'district count');
+   check(rajasthanShapes.map(r=>r[0]).sort().join('|')===[...data.region.districts].sort().join('|'),'district names');
+   click('[data-region=district]');
+   find('#workflow select').value='Jaipur';
+   find('#workflow').requestSubmit();
+   await wait(()=>find('.rank [data-value="Jaipur"]'));
+   find('.raj-map [data-value="Jaipur"]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+   click('.rank [data-scope=site]');
+   click('.rank [data-scope=unit]');
+   click('.rankings [data-detail]');
+   check(find('#dialog .passport'),'QR digital passport');
+   close();
+   await go('register');
+   click('[data-sort="2"]');
+   click('#sheet-all');
+   check(marked.size===data.equipment.length,'bulk selection');
+   click('[data-region=saveview]');
+   find('#save-sheet input').value='Ward view';
+   find('#save-sheet').requestSubmit();
+   check(find('#saved-sheet').options.length===2,'save table view');
+   click('#language');
+   check(document.documentElement.lang==='hi'&&find('#title').textContent==='उपकरण डेटा तालिका','Hindi register');
+   await go('lifecycle');
+   await wait(()=>find('#title').textContent==='उपकरण जीवनचक्र');
+   click('[data-region=Checklist]');
+   check(find('#workflow').querySelectorAll('input[type=checkbox]').length===4,'readiness');
+   close();
+   click('#language');
+   check(find('#title').textContent==='Equipment lifecycle','English restored');
+   await go('assurance');
+   click('[data-region=contract]');
+   check(find('#workflow [name=resolve]')&&find('#workflow [name=rate]'),'contract fields');
+   close();
    await send({ok:true});
  }catch(e){await send({error:String(e),line:e.stack});}
 });
@@ -181,9 +216,10 @@ window.addEventListener('load',async()=>{
     if(!document.querySelector('dialog[open] .mobile-menu [href="#floor"]'))throw Error('Mobile menu');
     document.querySelector('#dismiss').click();
     for(const page of ['overview','tasks','supplies','calibration','insights','equipment',
-                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders']){
+                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders','command','register','lifecycle','assurance']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
+      if(page==='command')await wait(()=>document.querySelector('.raj-map polygon'));
       if(document.documentElement.scrollWidth>width+1)
         throw Error(page+' exceeds '+width+' px, content '+document.documentElement.scrollWidth);
     }

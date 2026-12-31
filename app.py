@@ -2,6 +2,8 @@
 import argparse
 import os
 import enterprise
+import lifecycle
+import monitoring
 import imports
 import intelligence
 import hospitals
@@ -38,6 +40,10 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/command.css': ('command.css','text/css'),
+    '/command.js': ('command.js','text/javascript'),
+    '/regional.js': ('regional.js','text/javascript'),
+    '/language.js': ('language.js','text/javascript'),
     '/hospital.js': ('hospital.js','text/javascript'),
     '/hospital.css': ('hospital.css','text/css'),
     '/planning.js': ('planning.js','text/javascript'),
@@ -64,6 +70,7 @@ HOSPITAL_ROUTES={'/api/inventory':'Reviewed inventory','/api/branch':'Added hosp
                  '/api/budget':'Set department budget','/api/import':'Imported records',
                  '/api/skills':'Updated technician expertise','/api/ladder':'Set escalation levels',
                  '/api/ai-settings':'Changed AI settings'}
+HOSPITAL_ROUTES.update(lifecycle.ACTIONS)
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
@@ -258,6 +265,9 @@ def record(db, route, data, user):
     if route=='/api/holidays':
         return operations.change_holiday(db,data,field)
     if route in ('/api/equipment/edit','/api/retire'):
+        if route=='/api/retire' and lifecycle.stage(db,workshop.number(data.get('equipment_id'))) in (
+                'Proposed','Committee approval','Auction','Transfer requested'):
+            raise ValueError('Finish the pending lifecycle review first.')
         planning.protect_equipment(db,data,route=='/api/retire',user['id'])
         return operations.change_equipment(db,data,field,route=='/api/retire')
     if route in ('/api/faults','/api/priority'):
@@ -377,7 +387,7 @@ def audit_target(db,route,data):
     parts = []
     if route in ('/api/equipment','/api/notices'):
         parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
-    for key in ('received','recipient','technician','start','end','destination','floor','quote_id','eta','days','cause',
+    for key in ('action','received','recipient','technician','start','end','destination','floor','quote_id','eta','days','cause',
                 'equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
                 'stage','sku','part_id','quantity','solo','due','department','review_id','repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
                 'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
@@ -400,6 +410,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
         route, method = env.get('PATH_INFO'), env.get('REQUEST_METHOD')
         branch=env.get('relay.branch',0)
         user=env.get('relay.user',{})
+        primary=env.get('relay.primary',path)
         status = '200 OK'
         content_type = 'application/json'
         headers = []
@@ -407,6 +418,15 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             if method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
+            elif method=='GET' and route=='/api/command':
+                body=json.dumps(monitoring.network(primary,branch,user.get('central'),connect)).encode()
+            elif method=='GET' and route=='/api/evidence':
+                with closing(connect(path)) as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    auth.audit(db,user['id'],'Exported inspection records')
+                    body=monitoring.evidence(db,env.get('relay.name','Primary hospital'))
+                content_type='application/zip'
+                headers.append(('Content-Disposition','attachment; filename="Relay-inspection.zip"'))
             elif method=='GET' and route in ('/api/vendor','/api/activity'):
                 with closing(connect(path)) as db:
                     if route=='/api/vendor':
@@ -437,6 +457,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        result['region']=lifecycle.overview(db,result['equipment'],primary,branch,connect,user)
                         enterprise.verification_queue(db,result['equipment'],datetime.now().date())
                         result['hospital']=dict(id=branch,name=env.get('relay.name','Primary hospital'),
                             orders=enterprise.orders(db),vendors=enterprise.vendors(db),
@@ -526,7 +547,9 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                 with closing(connect(path)) as db, db:
                     db.execute('BEGIN IMMEDIATE')
                     if route in HOSPITAL_ROUTES:
-                        if route=='/api/branch':
+                        if route in lifecycle.ACTIONS:
+                            lifecycle.save(db,route,data,user,primary,branch)
+                        elif route=='/api/branch':
                             hospitals.register(db,user,data,path,initialize,connect)
                         elif route=='/api/import':
                             result=imports.load(db,data,user)
@@ -579,7 +602,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             target = audit_target(db,route,data)
                     if not result.get('duplicate') and not result.get('preview'):
                         auth.audit(db, actor, audit_action(route, data), target)
-                if route in ('/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
+                if route in ('/api/lifecycle','/api/shipment','/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None
                 status, body = '201 Created', json.dumps(result).encode()
             else:
@@ -590,7 +613,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             status, body = '503 Service Unavailable', b'{"error":"File unavailable. Check storage permissions and space."}'
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        if content_type not in ('application/pdf','application/octet-stream'):
+        if content_type not in ('application/zip','application/pdf','application/octet-stream'):
             content_type += '; charset=utf-8'
         headers.extend([('Content-Type', content_type),
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
