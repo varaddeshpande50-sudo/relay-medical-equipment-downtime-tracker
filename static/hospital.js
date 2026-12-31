@@ -22,13 +22,16 @@ function workCard(w,vendor=false){
     ${vendor?'':'<small>Fault #'+w.fault_id+'</small> '+command('inspect','View repair',w.fault_id)+'<p>Requested by '+esc(w.requested)+'</p>'}
     ${w.approved_at?`<p>Approved ${vendor?'':'by '+esc(w.approver)} · ${esc(w.approved_at)}</p>`:''}
     ${w.notes.map(n=>`<div class="work-note"><small>${esc(n.name)} · ${esc(n.stamp)}</small><p>${esc(n.note)}</p></div>`).join('')}
+    ${w.returns.map(r=>`<details class="work-note"><summary>Returned for correction · ${esc(r.returned_at)}</summary>
+       <p>${esc(r.reason)}</p><small>Previous signature · ${esc(r.signer)} · ${esc(r.signed_at)}</small><p>${esc(r.completion)}</p></details>`).join('')}
+    ${w.rating?badge('Quality · '+w.rating+'/10','blue'):''}
     ${w.signed_at?`<p>Signed by ${esc(w.signer)} · ${esc(w.signed_at)}</p><p>${esc(w.completion)}</p>`:''}
     ${w.closed_at?`<p>${esc(w.state)} ${vendor?'':'by '+esc(w.reviewer)} · ${esc(w.closed_at)}</p>`:''}
     <div class="tile-actions">
     ${isAdmin()&&w.state==='Draft'?hospitalAction('approve','Approve & release',w.id,'primary small'):''}
     ${canComment?hospitalAction('note','Add update',w.id):''}
     ${sign?hospitalAction('sign','Sign completion',w.id):''}
-    ${isAdmin()&&w.state==='Signed'?hospitalAction('close','Review & close',w.id):''}
+    ${isAdmin()&&w.state==='Signed'?hospitalAction('close','Review & close',w.id)+hospitalAction('return','Return for correction',w.id):''}
     ${isAdmin()&&['Draft','Approved'].includes(w.state)?hospitalAction('cancel','Cancel order',w.id):''}
     ${vendor?'':hospitalAction('print-order','Print',w.id)}</div></article>`;
 }
@@ -56,11 +59,13 @@ function workForm(id){
     'Save draft','work',v=>({...v,action:'create',fault_id:+v.fault_id,vendor:+v.vendor||null}),()=>location.hash='#orders');
 }
 function workDecision(action,id){
-  const title={approve:'Approve & release',sign:'Sign completion',close:'Review & close',cancel:'Cancel order',note:'Add update'}[action];
-  const fields=action==='sign'||action==='note'?`<label>${action==='sign'?'Completion summary':'Shared update'}<textarea name="${action==='sign'?'completion':'note'}" required maxlength="${action==='sign'?800:500}"></textarea></label>`:'';
+  const title={approve:'Approve & release',sign:'Sign completion',close:'Review & close',return:'Return for correction',cancel:'Cancel order',note:'Add update'}[action];
+  const fields=action==='return'?'<label>Reason shared with the signer<textarea required name="reason" maxlength="500"></textarea></label>':
+    action==='close'?inputField('Repair quality out of 10 (optional)','rating','number','','min="1" max="10" step="1"'):
+    action==='sign'||action==='note'?`<label>${action==='sign'?'Completion summary':'Shared update'}<textarea name="${action==='sign'?'completion':'note'}" required maxlength="${action==='sign'?800:500}"></textarea></label>`:'';
   const body=`<p>${esc(account.name)} · ${workNumber(id)}</p>${fields}
     <label class="check-row"><input type="checkbox" required>I confirm this action under my account.</label>`;
-  if(account.role!=='Vendor')return workflow(title,body,title,'work',v=>({...v,id,action}));
+  if(account.role!=='Vendor')return workflow(title,body,title,'work',v=>({...v,id,action,rating:v.rating?+v.rating:null}));
   $('#vendor-form').innerHTML=`<form class="form panel"><h2>${title}</h2>${body}<p class="error"></p>
     <div class="tile-actions">${hospitalAction('vendor-refresh','Cancel')}<button class="primary">${title}</button></div></form>`;
   const form=$('#vendor-form form');
@@ -280,7 +285,7 @@ document.addEventListener('click',async e=>{
   if(!b||!account)return;
   const act=b.dataset.hospital,key=b.dataset.ref,id=Number(key);
   try{
-    if(['note','approve','cancel','sign','close'].includes(act))return workDecision(act,id);
+    if(['note','approve','cancel','sign','close','return'].includes(act))return workDecision(act,id);
     switch(act){
       case 'vendor-refresh':await vendorPortal();break;
       case 'vendor-logout':await post('logout',{});location.reload();break;
@@ -290,6 +295,8 @@ document.addEventListener('click',async e=>{
         $('#print-work').onclick=()=>window.print();break;
       }
       case 'new-work':workForm(id);break;
+      case 'receipts':receiptsDialog();break;
+      case 'receipt':case 'verify':receiptForm(devices.get(id),act);break;
       case 'hospital':hospitalMenu();break;
       case 'branch':workflow('Add hospital',inputField('Hospital name','name','text','','required maxlength="64"'),
         'Create branch','branch',v=>v,hospitalMenu);break;
@@ -329,3 +336,27 @@ document.addEventListener('click',async e=>{
     }
   }catch(err){notify(err.message);}
 });
+
+function receiptRow(d){
+  const r=d.receipt;
+  const status=r.verified?'Verified':!r.received?'Missing receipt date':r.late?r.late+' days overdue':'Due in '+(7-r.age)+' days';
+  return `<article class="brief"><div class="work-head"><b>${esc(d.asset_tag+' · '+d.name)}</b>${badge(status,r.verified?'green':r.late?'coral':'amber')}</div>
+    ${r.received?`<p>Received ${day(r.received)} · Recorded by ${esc(r.recorded)}</p>`:''}
+    ${r.verified?`<small>Checked by ${esc(r.checked)} · ${esc(r.verified)}${r.late?' · '+r.late+' days late':''}</small>`:
+    `<div class="tile-actions">${canWrite()&&(!r.received||isAdmin())?hospitalAction('receipt',r.received?'Correct receipt':'Record receipt',d.id):''}
+    ${r.received&&isAdmin()?hospitalAction('verify','Verify inventory',d.id):''}</div>`}</article>`;
+}
+function receiptsDialog(){
+  const list=data.equipment.filter(d=>!d.receipt.verified).sort((a,b)=>(b.receipt.age??-1)-(a.receipt.age??-1));
+  modal('Inventory verification',`<div class="details"><p>Review within seven calendar days of receipt. Unknown receipt dates are listed separately from overdue items.</p>
+    <b>${list.filter(d=>d.receipt.late).length} overdue · ${list.filter(d=>!d.receipt.received).length} missing dates</b>
+    ${list.map(receiptRow).join('')||emptyState('All active equipment verified.')}
+    <details><summary>Verified equipment</summary>${data.equipment.filter(d=>d.receipt.verified).map(receiptRow).join('')}</details></div>`);
+}
+function receiptForm(d,action){
+  const verify=action==='verify',previous=d.receipt.received||null;
+  workflow(verify?'Confirm inventory':'Equipment receipt',`<p>${esc(d.asset_tag+' · '+d.name+' · '+d.location)}</p>`+
+    (verify?`<p>Received ${day(previous)}</p><label class="check-row"><input name="confirmed" type="checkbox" required>I checked the physical asset against this inventory record. This check does not release it for use.</label>`:
+      inputField('Received on','received','date',previous||'','required max="'+todayISO()+'"')),
+    verify?'Verify':'Save receipt','inventory',v=>({...v,confirmed:!!v.confirmed,action,previous,equipment_id:d.id}),receiptsDialog);
+}

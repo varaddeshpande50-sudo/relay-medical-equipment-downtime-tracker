@@ -82,6 +82,16 @@ window.addEventListener('load',async()=>{
    check(find('#workflow [name=owner]'),'command selection');
    close();
    await go('equipment');
+   click('[data-hospital=receipts]');
+   click('[data-hospital=receipt]');
+   find('#workflow [name=received]').value=todayISO();
+   find('#workflow').requestSubmit();
+   await wait(()=>find('[data-hospital=verify]'));
+   click('[data-hospital=verify]');
+   find('#workflow [name=confirmed]').click();
+   find('#workflow').requestSubmit();
+   await wait(()=>data.equipment.some(d=>d.receipt.verified)&&find('#dialog[open] .details'));
+   close();
    const tag=data.equipment[0].asset_tag;
    find('#search').value=tag;
    find('#search').dispatchEvent(new Event('input',{bubbles:true}));

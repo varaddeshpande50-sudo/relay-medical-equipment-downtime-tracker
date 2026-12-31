@@ -218,3 +218,35 @@ class HospitalFeatures(Base):
         self.admin.call('import',fixture('<c r="D1"><f>X</f></c>'),400)
         self.admin.call('import',fixture(),201)
         self.assertEqual(self.admin.call('dashboard')['shop']['parts'][0]['quantity'],4)
+
+    def test_pending_overdue_and_checked_receipt(self):
+        self.assertFalse(self.admin.call('dashboard')['equipment'][0]['receipt'])
+        receipt=dict(equipment_id=1,action='receipt',received=(date.today()-timedelta(days=9)).isoformat())
+        self.tech.call('inventory',dict(receipt,received=(date.today()+timedelta(days=1)).isoformat()),400)
+        self.tech.call('inventory',receipt,201)
+        self.assertEqual(self.admin.call('dashboard')['equipment'][0]['receipt']['late'],2)
+        verify=dict(equipment_id=1,action='verify',previous=receipt['received'],confirmed=True)
+        self.tech.call('inventory',verify,400)
+        self.admin.call('inventory',dict(verify,previous='2020-01-01'),400)
+        self.admin.call('inventory',verify,201)
+        self.admin.call('inventory',verify,400)
+        self.assertEqual(self.admin.call('dashboard')['equipment'][0]['receipt']['verifier'],1)
+        self.tech.call('equipment',dict(name='Pump',asset_tag='P2',location='North',
+                                      received=date.today().isoformat()),201)
+        self.assertEqual(self.tech.call('dashboard')['equipment'][1]['receipt']['age'],0)
+
+    def test_review_return_keeps_signature_and_quality(self):
+        self.fault()
+        self.tech.call('work',dict(action='create',fault_id=1,scope='Check'),201)
+        self.admin.call('work',dict(action='approve',id=1),201)
+        self.tech.call('work',dict(action='sign',id=1,completion='First signature'),201)
+        self.admin.call('work',dict(action='return',id=1,reason='Add reference'),201)
+        self.admin.call('work',dict(action='close',id=1),400)
+        self.tech.call('work',dict(action='sign',id=1,completion='Ref 201'),201)
+        self.admin.call('work',dict(action='close',id=1,rating=11),400)
+        self.admin.call('work',dict(action='close',id=1,rating=8),201)
+        order=self.tech.call('dashboard')['hospital']['orders'][0]
+        self.assertEqual(order['returns'][0]['completion'],'First signature')
+        self.assertEqual(order['returns'][0]['reason'],'Add reference')
+        self.assertEqual((order['rating'],order['completion']),(8,'Ref 201'))
+        self.assertTrue(self.admin.call('dashboard')['equipment'][0]['open'])

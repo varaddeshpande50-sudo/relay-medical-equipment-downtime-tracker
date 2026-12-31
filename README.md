@@ -81,11 +81,16 @@ The existing clinic stays in the primary database. The first enabled admin by ac
 3. Branch files live beside the primary database in a directory named after that file with a `.branches` suffix. For the default database, the first branch is `data/clinic.sqlite3.branches/b1.sqlite3`. Keep the primary file and directory together. Each backup covers one hospital. Take snapshots for every branch and the primary database. Restore the primary and each branch to matching new paths before starting the restored installation. Retain branch numbers and directory naming. Avoid opening individual branch files as standalone primary databases.
 4. Use the signed-in HTTPS interface for branch QR labels on phones. The optional PIN-only phone viewer serves the primary hospital only.
 
+### Inventory checks
+
+Use **Equipment → Verify inventory** to record actual receipt dates and review pending checks. The seven-calendar-day target is a Relay planning default. Older and imported devices start with an unknown receipt date until staff record it. Missing dates and overdue checks have separate counts. Admins can correct a pending date, check the physical asset and confirm the entry. Relay timestamps verification and shows the reviewer in device details. A verification never changes equipment availability.
+
 ### Work orders and vendors
 
 - Add an external **Vendor** account in the intended hospital. Vendors use the same login page and see a dedicated portal. Use a separate account for each vendor. Access requires a connection to the Relay server. Relay does not publish a public portal or send invitations.
 - From an open repair choose **New work order**. Write a scope suitable for sharing. An admin approves the numbered draft before the assigned vendor can see the device name, asset tag, scope and shared updates. Never include patient details. Staff can also issue internal work orders.
 - A technician on an internal job, or the assigned vendor on an external job, signs a completion summary. An admin reviews and closes it. User names and timestamps record in-app acknowledgement. These are account-based signatures. Use **Print** for a paper or PDF copy. Repair sign-off and equipment restoration remain independent.
+- If a signed order needs corrections, select **Return for correction** with a reason. The previous signature and summary are retained. A fresh signature is required before closure. The admin can record a quality rating from 1 to 10 at closure.
 - Disable vendor accounts in **Manage users** to revoke access. Vendor accounts cannot be converted to staff accounts.
 
 ### Fleet health and automation

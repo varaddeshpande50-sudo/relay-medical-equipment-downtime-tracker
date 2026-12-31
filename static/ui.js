@@ -193,7 +193,7 @@ function render(){
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
     name==='insights'?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
-    name==='equipment'?period()+(isAdmin()?hospitalAction('equipment','Import Excel'):'')+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
+    name==='equipment'?period()+hospitalAction('receipts','Verify inventory · '+data.equipment.filter(d=>!d.receipt.verified).length)+(isAdmin()?hospitalAction('equipment','Import Excel'):'')+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
     name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
@@ -309,6 +309,7 @@ function form(action, chosen){
   if(action==='equipment'){
     title='Add equipment';
     fields=[['name','Device name',80],['asset_tag','Unique asset tag',30],['location','Clinic location',80]].map(([n,l,m])=>`<label>${l}<input name="${n}" maxlength="${m}" required></label>`).join('')+
+      inputField('Receipt date (leave blank if unknown)','received','date','','max="'+todayISO()+'"')+
       `<p class="form-section">For recall checks <small>(from the device label, optional)</small></p><div class="two">`+
       [['manufacturer','Manufacturer','e.g. Philips'],['model','Model','e.g. MX450']].map(([n,l,p])=>`<label>${l}<input name="${n}" maxlength="80" placeholder="${p}" ${n==='manufacturer'?'list="makers"':''}></label>`).join('')+
       `</div><label>Serial number<input name="serial_number" maxlength="80" placeholder="Optional"></label><datalist id="makers">${MAKERS.map(m=>`<option value="${m}">`).join('')}</datalist>`;
@@ -338,7 +339,7 @@ function detail(id){
   modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    ${registerActions(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
+    ${registerActions(d)}${d.retired_at?"":receiptRow(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
     <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
   $('#dialog').dataset.asset=id;
   $('#dialog').classList.add('drawer');

@@ -60,7 +60,7 @@ STATIC = {
     '/status.js': ('status.js', 'text/javascript'),
 }
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
-HOSPITAL_ROUTES={'/api/branch':'Added hospital','/api/work':'Updated work order',
+HOSPITAL_ROUTES={'/api/inventory':'Reviewed inventory','/api/branch':'Added hospital','/api/work':'Updated work order',
                  '/api/budget':'Set department budget','/api/import':'Imported records',
                  '/api/skills':'Updated technician expertise','/api/ladder':'Set escalation levels',
                  '/api/ai-settings':'Changed AI settings'}
@@ -290,6 +290,9 @@ def record(db, route, data, user):
                           VALUES(?,?,?,?,?,?)''', values)
         except sqlite3.IntegrityError:
             raise ValueError('That asset tag already exists.') from None
+        if data.get('received'):
+            key=db.execute('SELECT last_insert_rowid()').fetchone()[0]
+            enterprise.inventory(db,dict(equipment_id=key,received=data['received'],action='receipt'),user)
         return
     handlers = {'/api/settings': recalls.save_country, '/api/equipment/details': recalls.save_details,
                 '/api/notices': recalls.save_notice, '/api/notices/delete': recalls.delete_notice}
@@ -374,7 +377,7 @@ def audit_target(db,route,data):
     parts = []
     if route in ('/api/equipment','/api/notices'):
         parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
-    for key in ('recipient','technician','start','end','destination','floor','quote_id','eta','days','cause',
+    for key in ('received','recipient','technician','start','end','destination','floor','quote_id','eta','days','cause',
                 'equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
                 'stage','sku','part_id','quantity','solo','due','department','review_id','repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
                 'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
@@ -434,6 +437,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        enterprise.verification_queue(db,result['equipment'],datetime.now().date())
                         result['hospital']=dict(id=branch,name=env.get('relay.name','Primary hospital'),
                             orders=enterprise.orders(db),vendors=enterprise.vendors(db),
                             feed=enterprise.activity(db),ai=intelligence.ai_enabled(db),
@@ -528,6 +532,8 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             result=imports.load(db,data,user)
                             if not data['commit']:
                                 result['preview']=True
+                        elif route=='/api/inventory':
+                            enterprise.inventory(db,data,user)
                         elif route=='/api/work':
                             enterprise.work(db,data,user)
                         else:
@@ -536,6 +542,8 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             handler[route](db,data)
                         if route=='/api/work':
                             target=f"WO-{data['id']:05} · {data['action']}"
+                        elif route=='/api/inventory':
+                            target=f"{data['action']} · "+audit_target(db,route,data)
                         elif route=='/api/import':
                             target=f"{result['count']} {data['kind']}"
                         else:

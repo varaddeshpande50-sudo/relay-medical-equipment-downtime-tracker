@@ -290,3 +290,22 @@ CREATE TABLE IF NOT EXISTS ladder_log (
     fault_id INTEGER REFERENCES faults, level INTEGER, recipient INTEGER REFERENCES users,
     stamp TEXT DEFAULT(datetime('now','localtime')), PRIMARY KEY(fault_id,level,recipient)
 );
+
+-- Receipt dates are explicit. Older records have no assumed receipt date.
+CREATE TABLE IF NOT EXISTS inventory_checks (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment,
+    received TEXT NOT NULL, recorded_by INTEGER NOT NULL REFERENCES users,
+    verified TEXT, verifier INTEGER REFERENCES users,
+    CHECK((verified IS NULL AND verifier IS NULL) OR
+          (verified IS NOT NULL AND verifier IS NOT NULL AND date(verified)>=received))
+);
+CREATE TABLE IF NOT EXISTS work_returns (
+    id INTEGER PRIMARY KEY, work_id INTEGER NOT NULL REFERENCES work_orders,
+    signer INTEGER NOT NULL REFERENCES users, signed_at TEXT NOT NULL, completion TEXT NOT NULL,
+    reviewer INTEGER NOT NULL REFERENCES users, reason TEXT NOT NULL,
+    returned_at TEXT NOT NULL DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS work_ratings (
+    work_id INTEGER PRIMARY KEY REFERENCES work_orders,
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10)
+);

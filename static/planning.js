@@ -66,6 +66,8 @@ function inboxPage(){
     ...data.equipment.filter(d=>calibrationDue(d)||needsService(d)).map(d=>`<button class="secondary small" data-detail="${d.id}">${esc(d.asset_tag)} · ${[calibrationDue(d)?'Calibration':'',needsService(d)?'Service':''].filter(Boolean).join(' & ')}</button>`),
     ...data.shop.parts.filter(stockLow).map(p=>`<a href="#supplies" class="secondary small">${esc(p.sku)} · low stock</a>`)
   ];
+  const overdue=data.equipment.filter(d=>!d.receipt.verified&&d.receipt.late).length;
+  if(overdue)reminders.push(hospitalAction('receipts',overdue+' overdue inventory checks'));
   return panel(visible.filter(a=>!a.seen).length+' unread',canWrite()?op('mention','Mention someone'):'',
     list.map(a=>`<article class="brief ${!a.seen&&visible.includes(a)?'unread':''}"><small>${esc(a.stamp)}
       ${visible.includes(a)?(a.seen?' · Read':' · New'):' · Snoozed until '+timestamp(a.wake)}</small>

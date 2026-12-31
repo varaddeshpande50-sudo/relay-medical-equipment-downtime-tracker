@@ -19,11 +19,18 @@ def orders(db, vendor=None):
         JOIN users c ON c.id=w.creator LEFT JOIN users v ON v.id=w.vendor
         LEFT JOIN users a ON a.id=w.approved_by LEFT JOIN users s ON s.id=w.signed_by
         LEFT JOIN users r ON r.id=w.closed_by {predicate} ORDER BY w.id DESC""",(vendor,) if vendor else ())]
+    returned={}
+    for r in db.execute('''SELECT w.work_id,w.reason,w.returned_at,w.completion,w.signed_at,u.name AS signer
+                           FROM work_returns w JOIN users u ON u.id=w.signer ORDER BY w.id'''):
+        returned.setdefault(r['work_id'],[]).append(dict(r))
+    ratings=dict(db.execute('SELECT work_id,rating FROM work_ratings'))
     visible={}
     for row in rows:
         if vendor:
             for key in ('fault_id','creator','requested','vendor','approved_by','approver','reviewer','closed_by','signed_by'):
                 row.pop(key)
+        row['returns']=returned.get(row['id'],[])
+        row['rating']=ratings.get(row['id'])
         visible[row['id']]=row['notes']=[]
     for note in db.execute("""SELECT n.work_id,n.note,n.stamp,u.name FROM work_notes n
                               JOIN users u ON n.actor=u.id ORDER BY n.id"""):
@@ -67,8 +74,18 @@ def work(db,d,user):
         db.execute(f"""UPDATE work_orders SET signed_by=?,signed_at={now},completion=?,state='Signed'
                        WHERE id=?""",(uid,text(d.get('completion'),800),key))
         planning.admins(db,f'WO-{key:05} signed and ready for review','orders')
+    elif action=='return' and state=='Signed' and admin:
+        reason=text(d.get('reason'),500)
+        db.execute("""INSERT INTO work_returns(work_id,signer,signed_at,completion,reviewer,reason)
+                      VALUES(?,?,?,?,?,?)""",(key,row['signed_by'],row['signed_at'],row['completion'],uid,reason))
+        db.execute("""UPDATE work_orders SET state='Approved',signed_at=NULL,signed_by=NULL,
+                      completion=NULL WHERE id=?""",(key,))
+        if not row['vendor']:
+            planning.notify(db,row['signed_by'],f'WO-{key:05} returned for correction','orders')
     elif admin and ((action=='close' and state=='Signed' and row['signed_by']!=uid) or
                     (action=='cancel' and state in ('Draft','Approved'))):
+        if action=='close' and d.get('rating') is not None:
+            db.execute('INSERT INTO work_ratings VALUES(?,?)',(key,number(d.get('rating'),1,10)))
         db.execute(f'UPDATE work_orders SET closed_by=?,closed_at={now},state=? WHERE id=?',
                    (uid,'Closed' if action=='close' else 'Cancelled',key))
     else:
@@ -110,3 +127,43 @@ def activity(db):
         JOIN users u ON a.actor=u.id WHERE a.action NOT IN ('Signed in','Signed out','Updated notification',
         'Changed access','Added user','Edited access','Issued phone PIN','Mentioned colleague')
         ORDER BY a.id DESC LIMIT 16""")]
+
+
+def inventory(db, data, actor):
+    from maintenance import calendar_date
+    from operations import active
+    key=number(data.get('equipment_id'))
+    active(db,key)
+    current=db.execute('SELECT * FROM inventory_checks WHERE equipment_id=?',(key,)).fetchone()
+    if current and current['verified']:
+        raise ValueError('This receipt has already been verified.')
+    if data.get('previous')!=(current['received'] if current else None):
+        raise ValueError('Receipt changed. Refresh and review it again.')
+    if data.get('action')=='verify':
+        if actor['role']!='Admin' or not current or data.get('confirmed') is not True:
+            raise ValueError('An administrator must confirm the recorded receipt.')
+        if current['received']>date.today().isoformat():
+            raise ValueError('Verification cannot precede receipt.')
+        db.execute("""UPDATE inventory_checks SET verified=datetime('now','localtime'),verifier=?
+                      WHERE equipment_id=?""",(actor['id'],key))
+    elif data.get('action')=='receipt' and (not current or actor['role']=='Admin'):
+        received=calendar_date(data.get('received'))
+        if received>date.today():
+            raise ValueError('Receipt cannot be in the future.')
+        db.execute("""INSERT OR REPLACE INTO inventory_checks(equipment_id,received,recorded_by)
+                      VALUES(?,?,?)""",(key,received.isoformat(),actor['id']))
+    else:
+        raise ValueError('Only an administrator may correct a pending receipt date.')
+
+
+def verification_queue(db, devices, today):
+    items={row['equipment_id']:dict(row) for row in db.execute("""
+        SELECT i.*,u.name AS recorded,v.name AS checked FROM inventory_checks i
+        JOIN users u ON i.recorded_by=u.id LEFT JOIN users v ON i.verifier=v.id""")}
+    for device in devices:
+        entry=items.get(device['id'],{})
+        if entry:
+            elapsed=((date.fromisoformat(entry['verified'][:10]) if entry['verified'] else today)
+                     -date.fromisoformat(entry['received'])).days
+            entry.update(age=elapsed,late=max(0,elapsed-7))
+        device['receipt']=entry
