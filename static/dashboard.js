@@ -113,7 +113,7 @@ function overview(){
     <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${hospitalAction("status",s,s,"link-btn")}<b>${n}</b></div>`).join('')}</div></div></article></div>
     <article class="panel table-panel"><div class="panel-head"><div><h2>Hospital activity</h2><span id="live-state">Live</span></div>
       <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div><div id="hospital-feed" aria-live="polite">${feedHTML(data.hospital.feed)}</div></article>
-    ${!data.country&&isAdmin()?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
+    ${!data.country&&isAdmin()?`<a class="callout recall-setup" href="#recalls"><span class="tile purple">${icon('shield')}</span>
       <div><strong>Turn on recall checks</strong><p>Enable India recall checks for your equipment.</p></div>Set up ${icon('arrow')}</a>`:''}`;
 }
 

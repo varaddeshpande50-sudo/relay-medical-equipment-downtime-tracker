@@ -19,10 +19,10 @@ const calibrationDue=d=>d.calibrations[0]?.alert;
 
 function operationalSummary(){
   const low=data.shop.parts.filter(stockLow).length, due=data.equipment.filter(calibrationDue).length;
-  const queue=data.faults.filter(f=>f.stage==='Review').length;
+  const queue=data.faults.filter(f=>!f.closed).length;
   const flagged=data.equipment.filter(d=>d.risk.score>=40).length;
   const mine=data.faults.filter(f=>f.owner===account.id&&!f.closed);
-  const lead=isAdmin()?['Awaiting approval',queue,'tasks']:account.role==='Technician'?
+  const lead=isAdmin()?['Open faults',queue,'tasks']:account.role==='Technician'?
     ['My open tasks',mine.length,'tasks']:['Working devices',data.counts.available,'equipment'];
   return `<div class="signals">${[lead,['Low stock',low,'supplies'],['Calibration due',due,'calibration'],['Review score ≥ 40',flagged,'insights']].map(([title,n,link])=>
     `<a href="#${link}"><strong>${n}</strong> ${title} ${icon('arrow')}</a>`).join('')}</div>`;
@@ -31,6 +31,7 @@ const widgetLabels={metrics:'Fleet measures',signals:'Action summary',links:'Tas
   board:'Status board',analytics:'Fleet breakdown',events:'Recent activity',focus:'Role overview'};
 function layout(){
   const first={Admin:['focus','metrics','signals','charts'],Technician:['focus','signals','links','board'],Viewer:['focus','board','metrics']}[account.role];
+  if(account.role!=='Technician'&&window.matchMedia('(max-width:650px)').matches)first.unshift('metrics');
   const order=[...new Set([...first,...Object.keys(widgetLabels)])];
   const saved=preference('widgets-'+account.role,{order,hide:[]});
   return {order:[...new Set([...saved.order.filter(k=>order.includes(k)),...order])],hide:saved.hide};
@@ -44,9 +45,10 @@ function focusBlock(){
   const detailText=viewer?`${data.counts.available} working · ${data.counts.unavailable} unavailable`:
     tech?`${open.length} assigned · ${open.filter(f=>f.overdue).length} overdue`:
     `${data.departments.length} departments · ${hours(data.departments.reduce((s,g)=>s+g.current,0))} h lost this month`;
-  return `<section class="focus-strip"><div><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
+  return `<section class="focus-strip"><relay-signal aria-hidden="true"></relay-signal>
+    <div class="focus-copy"><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
-      isAdmin()&&top?.risk.score?`<span>Highest review score · ${esc(top.name)} (${top.risk.score}/100)</span>`:''}</div>
+      isAdmin()&&top?.risk.score?`<button class="link-btn" data-detail="${top.id}">Highest review score · ${esc(top.name)} (${top.risk.score}/100) ${icon('arrow')}</button>`:''}</div>
     <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
 }
 function setDashboard(){

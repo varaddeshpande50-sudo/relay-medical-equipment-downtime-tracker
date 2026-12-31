@@ -2,6 +2,16 @@
 
 // Translate interface copy locally, without replacing form nodes or submitting translated values.
 const hindiCopy={
+  'Medical equipment downtime':'चिकित्सा उपकरण डाउनटाइम','Keep care':'देखभाल का सिलसिला','in motion.':'जारी रखें।',
+  'Report a breakdown, track repairs and see which devices are ready for use.':'खराबी दर्ज करें, मरम्मत पर नज़र रखें और देखें कि कौन से उपकरण उपयोग के लिए तैयार हैं।',
+  'QR issue reporting':'QR से शिकायत दर्ज करें','Repair history':'मरम्मत का इतिहास','Downtime reports':'डाउनटाइम रिपोर्ट',
+  'Google sign-in is disabled for this workspace.':'इस कार्यक्षेत्र में Google से साइन इन बंद है।',
+  'Detailed issue':'विस्तृत शिकायत','Google Forms setup':'Google Forms सेटअप','Review CSV':'CSV की समीक्षा','Device issue':'उपकरण की शिकायत',
+  'Report via Google Form ↗':'Google फ़ॉर्म द्वारा शिकायत ↗','Report device downtime':'उपकरण बंद होने की रिपोर्ट','Reported by':'रिपोर्ट करने वाला',
+  'Issue details':'समस्या का विवरण','Service impact':'सेवा पर प्रभाव','Downtime started':'उपकरण बंद होने का समय','Fix requested by':'मरम्मत की अपेक्षित समय सीमा',
+  'Estimated repair minutes':'मरम्मत का अनुमानित समय (मिनट)','Checks already tried':'पहले की गई जाँच','Report downtime':'डाउनटाइम दर्ज करें',
+  'Service stopped':'सेवा बंद','Service delayed':'सेवा में देरी','Backup in use':'वैकल्पिक उपकरण उपयोग में','Estimated repair time':'मरम्मत का अनुमानित समय',
+  'Equipment markers':'उपकरण चिह्न','Hospital markers':'अस्पताल चिह्न','Accept and mark down':'स्वीकार करें और बंद दिखाएँ',
   'Ticket, unit or equipment':'टिकट, इकाई या उपकरण',Enterprise:'उद्यम', 'Field tools':'फ़ील्ड उपकरण','Mobile workspace':'मोबाइल कार्यक्षेत्र','Service desk':'शिकायत केंद्र',
   'Utilisation':'उपयोग','Procurement':'खरीद प्रबंधन','Approvals':'स्वीकृतियाँ','Hospital map':'अस्पताल मानचित्र','Report builder':'रिपोर्ट बनाएँ',
   'Log complaint':'शिकायत दर्ज करें','Complaint desk':'शिकायत कक्ष','Gate passes & standby units':'गेट पास और वैकल्पिक उपकरण',
@@ -13,7 +23,7 @@ const hindiCopy={
   'Submit invoice':'चालान जमा करें','Invoice PDF':'चालान PDF','Regional officers':'क्षेत्रीय अधिकारी','Add officer':'अधिकारी जोड़ें',
   'Facility network':'अस्पताल नेटवर्क','Enrol hospital':'अस्पताल पंजीकरण','Fit sites':'सभी स्थल देखें','Load OpenStreetMap':'OpenStreetMap खोलें',
   'Custom report':'कस्टम रिपोर्ट','Save layout':'लेआउट सहेजें','Install Relay':'Relay इंस्टॉल करें','Notifications':'सूचनाएँ','Offline setup':'ऑफ़लाइन सेटअप',
-  'My repairs':'मेरे मरम्मत कार्य','Renewals':'नवीनीकरण','Hospital network':'अस्पताल नेटवर्क','Awaiting approval':'स्वीकृति लंबित',
+  'Open faults':'खुली शिकायतें','My repairs':'मेरे मरम्मत कार्य','Renewals':'नवीनीकरण','Hospital network':'अस्पताल नेटवर्क','Awaiting approval':'स्वीकृति लंबित',
   'Send verification code':'सत्यापन कोड भेजें','Closure code':'समापन कोड','Confirm and sync':'पुष्टि करें और सिंक करें','Approval level':'स्वीकृति स्तर',
   Block:'ब्लॉक',State:'राज्य',Hospital:'अस्पताल',Paid:'भुगतान दर्ज',Submit:'भेजें',Pending:'लंबित',Supplier:'आपूर्तिकर्ता',
   'Report date':'रिपोर्ट दिनांक','Verify return':'वापसी सत्यापित करें','Verify invoice':'चालान सत्यापित करें','Record payment':'भुगतान दर्ज करें',

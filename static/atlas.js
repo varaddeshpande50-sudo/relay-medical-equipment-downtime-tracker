@@ -106,7 +106,7 @@ document.addEventListener('change',e=>{
 });
 
 // Web Mercator. Fetch only tiles intersecting the visible viewport after opt-in.
-const atlas={zoom:7,x:null,y:null,online:false,selected:[]};
+const atlas={layer:null,zoom:7,x:null,y:null,online:false,selected:[]};
 function mercator(lat,lng){
   return [(lng+180)/360,(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2];
 }
@@ -119,12 +119,36 @@ function atlasHome(){
 }
 function atlasPage(){
   if(atlas.x===null)atlasHome();
-  return panel('Hospital map',(account.central?ent('site','Enrol hospital'):'')+ent('tiles',atlas.online?'Hide map tiles':'Load OpenStreetMap')+ent('home-map','Fit sites'),
+  atlas.layer=null;
+  return panel('Hospital map',(account.central?ent('site','Enrol hospital'):'')+ent('tiles',atlas.online?'Hide map tiles':'Load OpenStreetMap')+ent('home-map','Fit sites')+ent('assets-map','Equipment markers'),
     `<p>${data.field.sites.length} mapped · Loading tiles shares the visible map area with OpenStreetMap. Hospital markers stay in Relay.</p>
     <div class="osm-frame"><div id="osm-window" tabindex="0" aria-label="Hospital map"></div>
     <div class="osm-controls">${ent('plus-map','+')}${ent('minus-map','−')}</div>
     <a class="attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
     <p id="osm-status" role="status"></p><div id="site-choices"></div>`);
+}
+async function toggleMapEquipment(b){
+  if(atlas.layer){atlas.layer=null;b.textContent='Equipment markers';drawAtlas();return;}
+  b.disabled=true;
+  try{
+    const r=await readAPI('command');
+    if(!b.isConnected)return;
+    atlas.layer=new Map(r.sites.filter(h=>!h.missing).map(h=>[h.id,h.devices]));
+    b.textContent='Hospital markers';drawAtlas();
+  }catch(err){notify(err.message);}finally{b.disabled=false;}
+}
+function equipmentMarkers(g){
+  if(!atlas.layer)return g.ids.length>1?g.ids.length:icon('clinic');
+  const tally=g.ids.flatMap(id=>atlas.layer.get(id)||[]);
+  return `<span class="${tally.some(d=>d.issues)?'marker-alert':''}">${tally.length}</span>`;
+}
+function atlasDevices(id){
+  if(!atlas.layer)return '';
+  return '<details open><summary>Equipment</summary>'+ (atlas.layer.get(id)||[]).map(d=>{
+    const link=id===data.hospital.id?deviceAnchor(d.id):
+      `<a href="${hospitalLink(id)}#a/${encodeURIComponent(d.code)}">${esc(d.asset_tag+' · '+d.name)}</a>`;
+    return `<p>${link} ${badge(d.issues?'Unavailable':'Available',d.issues?'coral':'green')}</p>`;
+  }).join('')+'</details>';
 }
 function drawAtlas(){
   const el=$('#osm-window');if(!el)return;
@@ -144,11 +168,11 @@ function drawAtlas(){
     const group=groups.find(g=>Math.hypot(g.x-x,g.y-y)<46);
     if(group)group.ids.push(s.hospital);else groups.push({x,y,ids:[s.hospital]});
   }
-  el.innerHTML=html+groups.map(g=>`<button class="osm-pin" style="left:${g.x}px;top:${g.y}px" data-sites="${g.ids.join(',')}" aria-label="${esc(g.ids.map(siteName).join(', '))}">${g.ids.length>1?g.ids.length:icon('clinic')}</button>`).join('');
-  $('#osm-status').textContent=atlas.online?'Zoom '+atlas.zoom:'Location preview · base map off';
+  el.innerHTML=html+groups.map(g=>`<button class="osm-pin" style="left:${g.x}px;top:${g.y}px" data-sites="${g.ids.join(',')}" aria-label="${esc(g.ids.map(siteName).join(', '))}">${equipmentMarkers(g)}</button>`).join('');
+  $('#osm-status').textContent=atlas.layer?'Active equipment at hospital coordinates · Red dot indicates an outage':atlas.online?'Zoom '+atlas.zoom:'Location preview · base map off';
   el.querySelectorAll('img').forEach(i=>i.onerror=()=>{if(i.isConnected)$('#osm-status').textContent='Tiles unavailable · coordinates still available';});
   $('#site-choices').innerHTML=boxList(sites.filter(s=>!atlas.selected.length||atlas.selected.includes(s.hospital)),s=>`<b>${esc(siteName(s.hospital))}</b><p>${esc(s.block)} · ${esc(s.district)}</p>
-    ${ent('locate',s.latitude.toFixed(4)+', '+s.longitude.toFixed(4),s.hospital)} <a href="${hospitalLink(s.hospital)}#equipment">Equipment</a>`,'Ask the Super Admin to enrol this hospital.');
+    ${ent('locate',s.latitude.toFixed(4)+', '+s.longitude.toFixed(4),s.hospital)} <a href="${hospitalLink(s.hospital)}#equipment">Equipment</a>${atlasDevices(s.hospital)}`,'Ask the Super Admin to enrol this hospital.');
   el.onpointerdown=e=>{
     if(e.target.closest('button'))return;
     const start=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId);
@@ -178,6 +202,7 @@ document.addEventListener('click',e=>{
   const marker=e.target.closest('[data-sites]'),b=e.target.closest('[data-enterprise]');
   if(!$('#osm-window')||!data)return;
   const key=b?.dataset.enterprise;
+  if(key==='assets-map')return toggleMapEquipment(b);
   if(marker||key==='locate'){
     atlas.selected=marker?marker.dataset.sites.split(',').map(Number):[+b.dataset.num];
     const s=data.field.sites.find(s=>s.hospital===atlas.selected[0]);

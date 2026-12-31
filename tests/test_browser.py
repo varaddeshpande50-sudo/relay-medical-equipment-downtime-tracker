@@ -8,7 +8,7 @@ import threading
 import unittest
 from wsgiref.simple_server import make_server
 
-from app import initialize
+from app import create_app, initialize
 from mobile import PhoneServer
 from support import signed_in_app
 
@@ -25,6 +25,8 @@ window.addEventListener('load',async()=>{
  try{
    await wait(()=>document.querySelector('.focus-strip'));
    check(document.querySelector('.signals'),'missing signals');
+   await wait(()=>document.querySelector('.focus-strip relay-signal canvas')?.width>0);
+   check(document.querySelectorAll('relay-signal').length===1,'duplicate waveform');
    document.querySelector('[data-tool="widgets"]').click();
    document.querySelector('[data-show="charts"]').click();
    check(!document.querySelector('#trend-day'),'widget hiding');
@@ -207,6 +209,19 @@ window.addEventListener('load',async()=>{
    check(!find('#osm-window img'),'no map tile traffic by default');
    click('.osm-pin');
    check(find('#site-choices').textContent.includes('North'),'site detail');
+   click('[data-enterprise=assets-map]');
+   await wait(()=>find('#site-choices [data-detail]'));
+   click('#site-choices [data-detail]');
+   check(find('.life-steps'),'lifecycle steps');
+   click('[data-issue=native]');
+   check(find('#workflow [name=required_by]')&&find('#workflow [name=estimate]'),'detailed downtime timing');
+   close();
+   await post('form-settings',{url:'https://docs.google.com/forms/d/e/demo/viewform?entry.1=RELAY_LABEL&entry.2=RELAY_TAG&entry.3=RELAY_DEVICE&entry.4=RELAY_HOSPITAL'});
+   await refresh();
+   detail(data.equipment[0].id);
+   const prefilled=new URL(find('[data-google-issue]').href);
+   check(prefilled.searchParams.get('entry.1')===data.equipment[0].label_code&&prefilled.searchParams.get('entry.4')===data.hospital.name,'Google prefill');
+   close();
    await go('governance');
    await wait(()=>find('#report-month'));
    check(find('[data-enterprise=officer]'),'central delegation');
@@ -305,8 +320,33 @@ window.addEventListener('load',async()=>{
 </script>"""
 
 
+ACCESS = r"""
+<script>
+window.addEventListener('load',async()=>{
+  const send=result=>fetch('/test-result',{method:'POST',body:JSON.stringify(result)});
+  try{
+    for(let i=0;i<150&&!document.querySelector('#login');i++)
+      await new Promise(resolve=>setTimeout(resolve,40));
+    const form=document.querySelector('#login');
+    if(!form?.elements.password?.required||!form.elements.email.required||form.elements.setup_code)
+      throw Error('Expected existing staff login');
+    if(!document.querySelector('.entry relay-signal canvas'))throw Error('Missing entry graphic');
+    for(const mode of ['dark','light','system']){
+      document.querySelector('[data-mode="'+mode+'"]').click();
+      if(document.documentElement.scrollWidth>innerWidth||form.querySelector('button').getBoundingClientRect().bottom>innerHeight)
+        throw Error('Sign in does not fit '+mode);
+    }
+    await send({ok:true,width:innerWidth});
+  }catch(e){await send({error:String(e),line:e.stack});}
+});
+</script>"""
+
+
 @unittest.skipUnless(CHROME,'Google Chrome unavailable')
 class Browser(unittest.TestCase):
+    def test_login_on_phone(self):
+        self.check_layout(ACCESS,'390,844')
+
     def test_desktop(self):
         self.check_layout(CHECK,'1360,950')
 
@@ -318,6 +358,8 @@ class Browser(unittest.TestCase):
             path=Path(root)/'test.sqlite3'
             initialize(path)
             app=signed_in_app(path,solo=False)
+            if script==ACCESS:
+                app=create_app(path)
             done=threading.Event()
             results=[]
 

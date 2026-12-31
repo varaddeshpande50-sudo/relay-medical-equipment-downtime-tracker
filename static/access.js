@@ -46,9 +46,17 @@ async function startRelay(){
 }
 
 function showLogin({setup,client,nonce}){
-  $('#gate').innerHTML=`<article class="login-card">
+  document.title='Relay · Medical equipment downtime';
+  $('#gate').innerHTML=`<div class="entry">
+    <relay-signal aria-hidden="true"></relay-signal>
     <div class="brand"><span class="logo">${icon('pulse')}</span>Relay</div>
-    <small>${esc(authOptions.hospital)}</small><h1>${setup?'Create your admin account':'Welcome back'}</h1>
+    <div class="entry-copy">
+      <small>Medical equipment downtime</small>
+      <div class="headline">Keep care<br><em>in motion.</em></div>
+      <p>Report a breakdown, track repairs and see which devices are ready for use.</p>
+    </div>
+    <article class="login-card">
+    <small>${icon('clinic')} ${esc(authOptions.hospital)}</small><h1>${setup?'Create your admin account':'Welcome back'}</h1>
     <p>${setup?'Use the one-time setup code printed in your Relay terminal.':'Sign in with an account added by your administrator.'}</p>
     <form class="form" id="login" method="post">
       ${setup?'<label>Setup code<input name="setup_code" type="password" required autocomplete="off"></label><label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>':''}
@@ -58,7 +66,13 @@ function showLogin({setup,client,nonce}){
     </form>
     <div id="google-button"></div><p id="google-help" class="muted"></p>
     <p id="login-error" class="error" role="alert"></p>
-  </article>`;
+  </article>
+    <div class="entry-foot">
+      <span>${icon('device')} QR issue reporting</span>
+      <span>${icon('tool')} Repair history</span>
+      <span>${icon('clock')} Downtime reports</span>
+    </div>
+  </div>`;
   const form=$('#login'), error=$('#login-error');
   async function submit(fields){
     error.textContent='';
@@ -74,7 +88,7 @@ function showLogin({setup,client,nonce}){
   form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)));};
   const help=$('#google-help');
   if (!client){
-    help.textContent='Continue with Google is off. See the setup guide to enable it.';
+    help.textContent='Google sign-in is disabled for this workspace.';
     return;
   }
   if(location.protocol==='https:'&&location.hostname!=='localhost'){

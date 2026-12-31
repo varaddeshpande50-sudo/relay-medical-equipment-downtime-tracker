@@ -1,0 +1,126 @@
+/* The access page keeps hospital data behind sign-in. */
+body.locked:not(:has(.officer-area,.vendor-area)) {background:#041619;color:#ecfffc}
+#gate:has(.entry) {padding:0;display:block;place-items:stretch}
+.entry {
+  position:relative;isolation:isolate;overflow:hidden;width:100%;
+  display:grid;grid-template-columns:1fr minmax(360px, min(35vw,454px));
+  grid-template-rows:auto 1fr auto;align-items:center;gap:30px 5vw;
+  padding:30px 7vw 36px;min-height:100dvh;
+  background:radial-gradient(ellipse at 48% 72%,#07685860,transparent 53%),
+    radial-gradient(ellipse at top right,#17454875,transparent 51%),#031316;
+}
+.entry .brand {color:white;grid-column:1/-1;margin:0;font-size:28px}
+.entry .logo {display:grid;place-items:center;background:#7ff5d6;color:#053e40}
+body.locked:has(.entry) #themes {z-index:2;top:28px;right:7vw;background:#ffffff0a;border:1px solid #d5fff52b;border-radius:14px}
+body.locked:has(.entry) #themes button {color:#c1e3df;min-height:34px;padding-inline:14px;border-radius:10px}
+body.locked:has(.entry) #themes button[aria-pressed=true] {background:#cefff024;color:white}
+body.locked:has(.entry) #themes button:hover {background:#ffffff19}
+.entry-copy {padding-bottom:17vh;position:relative;max-width:760px}
+.entry-copy small,.focus-copy small {
+  display:flex;align-items:center;gap:10px;font-size:11px;font-weight:650;
+  letter-spacing:.14em;text-transform:uppercase;color:#96ebd8;
+}
+.entry-copy small:before,.focus-copy small:before {content:'';flex:none;width:7px;height:7px;border-radius:50%;background:#70fbd7;box-shadow:0 0 0 5px #70fbd71a}
+.headline {font-size:clamp(66px,7.1vw,144px);letter-spacing:-.071em;line-height:.97;font-weight:550;margin:26px 0}
+.headline em {font-family:Georgia,'Times New Roman',serif;font-weight:400;letter-spacing:-.052em;font-size:1.1em;color:#94fadd}
+.entry-copy p {color:#c0d9d7;font-size:clamp(16px,1.3vw,21px);line-height:1.55;max-width:23em;margin:0;text-wrap:balance}
+.entry-foot {grid-column:1/-1;display:flex;align-items:center;gap:4vw;border-top:1px solid #a3fff22b;padding-top:24px;color:#bed5d4}
+.entry-foot span,.entry .login-card>small {display:flex;align-items:center;gap:10px}
+.entry-foot svg,.entry .login-card>small svg {width:19px;height:19px;color:#71efce;flex:none}
+.entry .login-card {
+  width:100%;padding:clamp(28px,3vw,42px);background:linear-gradient(150deg,#163a3beb,#0b252af5);
+  backdrop-filter:blur(26px);border:1px solid #a1f4ea3b;box-shadow:inset 0 1px #f1ffff17,0 32px 80px #0004;
+  border-radius:26px;color:#f2fffd;--muted:#b6cece;--ink:#f2fffd;--line:#49706e;
+}
+.entry .login-card>small {font-weight:600;color:#9df4df;font-size:14px;margin:0 0 22px;overflow-wrap:anywhere}
+.entry .login-card h1 {font-size:clamp(27px,2.5vw,38px);letter-spacing:-.045em;line-height:1.15;color:inherit}
+.entry .login-card .form {gap:19px}
+#gate .entry .form label {color:inherit;font-size:14px}
+#gate .entry .form input {background:#061b1e96;border:1px solid #99c5c74f;min-height:48px;border-radius:10px;color:inherit;color-scheme:dark;font-size:16px}
+#gate .entry .form input:focus {outline:2px solid #7bedcd;outline-offset:2px}
+#gate .entry .primary {border:0;border-radius:11px;min-height:49px;background:linear-gradient(#9affdf,#6ae9c9);color:#043630;font-size:16px;box-shadow:0 4px 22px #49e6bd16}
+#gate .entry .primary:hover {background:#c3ffeb}
+.entry #google-help {font-size:13px;color:var(--muted);margin:10px 0 0;text-align:center}
+.entry #google-help a {color:inherit}
+.entry #login-error {color:#ffb9ad}
+.entry :is(#login-error,#google-help,#google-button):empty {display:none}
+body.locked[data-theme=light] .entry .login-card {background:#f6fffcf7;color:#0e3237;--muted:#455f62}
+body.locked[data-theme=light] .entry .login-card>small,body.locked[data-theme=light] .entry .login-card svg {color:#087065}
+body.locked[data-theme=light] #gate .entry .form input {background:#fff;border-color:#afc9c7;color-scheme:light}
+body.locked[data-theme=light] #gate .entry .primary {background:#006f65;color:white}
+body.locked[data-theme=light] #gate .entry .primary:hover {background:#035a52}
+body.locked[data-theme=light] #gate .entry #login-error {color:#983832}
+relay-signal {display:block;position:absolute;pointer-events:none;z-index:-1;inset:55% 0 7%}
+relay-signal canvas {display:block;width:100%;height:100%}
+body[data-view] .rail {background:linear-gradient(160deg,#0b292e,#071e28 67%,#0b3437)}
+body[data-view] .rail .logo {color:#063b3d}
+body[data-view] .rail nav a.active {background:#abfff418}
+body[data-view] .rail [data-pin][aria-pressed=false] {opacity:.6}
+body[data-view] .rail [data-pin]:is(:hover,:focus-visible) {opacity:1}
+body[data-view] #themes button[aria-pressed=true] {color:var(--accent)}
+body[data-view] .focus-strip {
+  background:radial-gradient(ellipse at 85% 125%,color-mix(in srgb,var(--brand) 75%,#07202b),transparent 70%),#08282e;
+  border-radius:20px;gap:16px;padding:clamp(20px,2vw,32px)
+}
+.focus-strip:after {display:none}
+.focus-strip relay-signal {inset:-20% 0 -18% 21%;mask-image:linear-gradient(to right,transparent 12%,#000 52%,#0008)}
+.focus-copy {min-width:0;overflow-wrap:anywhere}
+body[data-view] .focus-copy small {font-size:11px;letter-spacing:.11em}
+body[data-view] .focus-copy h2 {font-size:clamp(23px,2vw,34px);letter-spacing:-.037em;margin:10px 0 7px}
+.focus-copy button svg {width:15px;height:15px}
+body[data-view] .focus-strip .secondary {background:#08282edb;min-height:36px;border-color:#ffffff50}
+body[data-view] .focus-strip .secondary:hover {background:#174849}
+body[data-view] .role-links a {background:#071f288a;border-color:#efffff30;padding:14px 18px;border-radius:12px}
+body[data-view] .role-links a:hover {background:#1b5055}
+body[data-view=overview] .metric:first-child {background:#0e3941;border-color:#0e3941}
+body[data-view=overview] .recall-setup {order:1}
+:lang(hi) :is(.headline,.headline em) {font-size:clamp(44px,4.6vw,86px);letter-spacing:0;line-height:1.4}
+@media (max-width:900px) {
+  .entry {grid-template-columns:1fr;grid-template-rows:auto auto auto;justify-items:center;align-content:center;gap:24px;padding:90px 18px 30px}
+  .entry .brand {position:absolute;grid-column:auto;left:18px;top:24px;font-size:22px;gap:6px}
+  body.locked:has(.entry) #themes {top:16px;right:15px}
+  body.locked:has(.entry) #themes button {min-height:44px;padding-inline:8px}
+  .entry-copy {width:min(100%,450px);padding:0}
+  .headline {font-size:clamp(40px,11vw,54px);margin:18px 0 0}
+  .entry-copy p,.entry-foot {display:none}
+  .entry .login-card {max-width:450px;padding:24px}
+  .entry .login-card>small {margin-bottom:14px}
+  .entry relay-signal {inset:5% -8% 54% 0;mask-image:linear-gradient(to right,transparent 5%,#000 90%)}
+  .entry-copy small {letter-spacing:.09em;font-size:10px}
+  .entry:has([name=setup_code]) .headline {display:none}
+}
+@media(max-width:820px) {
+  body[data-view] .rail {padding-block:8px}
+  body[data-view] .rail #account,body[data-view] .rail #hospital-switch {min-height:44px;height:auto}
+  body[data-view] .topline {position:static;justify-content:space-between}
+  body[data-view] .topline-side {margin-left:auto}
+  body[data-view] .focus-strip {gap:12px;padding:18px}
+  .focus-strip relay-signal {inset:20% 0 0 15%;opacity:.62}
+  body[data-view] .focus-copy h2 {font-size:clamp(16px,4.6vw,21px)}
+  body[data-view] .role-links a {padding:10px;}
+  body:not(.wall)[data-view=overview] #quick {grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  body[data-view] #quick :is(button,a) {padding:7px 2px;flex-direction:column;min-height:58px;font-size:12px;gap:4px}
+  body:not(.wall)[data-role=Viewer][data-view=overview] #quick {grid-template-columns:1fr 1fr}
+}
+@media(min-width:901px) and (max-height:790px) {
+  .entry {gap:18px 4vw;padding-block:20px 24px}
+  .entry-foot {padding-top:16px}
+  .headline {font-size:clamp(58px,6vw,84px);margin:18px 0}
+  .entry .login-card {padding-block:28px}
+  .entry-copy p {font-size:16px}
+  .entry relay-signal {inset:58% 0 6%}
+}
+@media(max-width:380px) {
+  .entry .brand {font-size:18px;left:10px}
+  body.locked:has(.entry) #themes {right:8px}
+  body.locked:has(.entry) #themes button {padding-inline:5px}
+  .entry .login-card {padding:20px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .entry-copy,.entry .login-card,.entry-foot {animation:arrive .68s cubic-bezier(.16,1,.3,1) backwards}
+  .entry .login-card {animation-delay:.09s}
+  .entry-foot {animation-delay:.16s}
+  body[data-view] .role-links a,.entry .primary {transition:background .2s,box-shadow .2s}
+  @keyframes arrive {from {opacity:0;transform:translateY(15px)}}
+}
+@media print {relay-signal {display:none}}

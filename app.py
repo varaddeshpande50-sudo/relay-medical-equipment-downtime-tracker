@@ -6,6 +6,7 @@ import lifecycle
 import monitoring
 import governance
 import icons
+import intake
 import fieldwork
 import verification
 import imports
@@ -44,6 +45,10 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/signal.js': ('signal.js','text/javascript'),
+    '/signal.css': ('signal.css','text/css'),
+    '/RelayForm.gs': ('RelayForm.gs','text/plain'),
+    '/intake.js': ('intake.js','text/javascript'),
     '/enterprise.js': ('enterprise.js','text/javascript'),
     '/atlas.js': ('atlas.js','text/javascript'),
     '/field-app.js': ('field-app.js','text/javascript'),
@@ -85,6 +90,7 @@ HOSPITAL_ROUTES={'/api/inventory':'Reviewed inventory','/api/branch':'Added hosp
 HOSPITAL_ROUTES.update(lifecycle.ACTIONS)
 HOSPITAL_ROUTES.update(governance.ROUTES)
 HOSPITAL_ROUTES.update(fieldwork.ROUTES)
+HOSPITAL_ROUTES.update(intake.ROUTES)
 HOSPITAL_ROUTES['/api/closure-code']='Requested closure verification'
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
@@ -487,6 +493,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
                         result['field']=fieldwork.summary(db)
+                        result['intake']=intake.report(db)
                         result['field']['otp']=verification.required()
                         with closing(connect(primary)) as book:
                             result['field']['sites']=[dict(r) for r in book.execute(
@@ -583,6 +590,12 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     if route in HOSPITAL_ROUTES:
                         if route=='/api/closure-code':
                             result['sms']=verification.issue(db,user,data.get('fault_ids'),env['relay.session'])
+                        elif route=='/api/form-settings':
+                            intake.configure(db,data)
+                        elif route=='/api/device-issue':
+                            intake.detail(db,data,user,record)
+                        elif route=='/api/responses':
+                            result=intake.import_rows(db,data,env.get('relay.name','Primary hospital'),user,record)
                         elif route in governance.ROUTES:
                             governance.save(db,route,data,user,primary,branch)
                         elif route in fieldwork.ROUTES:

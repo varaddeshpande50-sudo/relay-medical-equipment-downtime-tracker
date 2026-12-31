@@ -408,3 +408,9 @@ CREATE TABLE IF NOT EXISTS clearances (
     action TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL,
     stamp TEXT DEFAULT(datetime('now','localtime'))
 );
+
+CREATE TABLE IF NOT EXISTS issue_details (
+    ticket INTEGER PRIMARY KEY REFERENCES helpdesk, impact TEXT NOT NULL,
+    required_by TEXT NOT NULL, estimate INTEGER, checks TEXT NOT NULL,
+    response_key TEXT UNIQUE, submitted TEXT
+);

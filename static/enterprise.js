@@ -25,13 +25,13 @@ document.addEventListener('click',async e=>{
 
 function serviceDesk(){
   const f=data.field,live=f.custody.filter(r=>!r.returned);
-  return panel('Complaint desk',canWrite()?ent('ticket','Log complaint','','primary small'):'',
+  return panel('Complaint desk',(canWrite()?ent('ticket','Log complaint','','primary small')+issueButton('choose','Device issue'):'')+(isAdmin()?issueButton('settings','Google Forms setup')+issueButton('responses','Review CSV'):''),
     '<div class="sheet-tools"><input id="ticket-filter" type="search" placeholder="Ticket, unit or equipment" aria-label="Filter complaints"></div>'+
     boxList(f.helpdesk,t=>{
       const job=jobById(t.fault_id);
       return `<small>TK-${t.id} · ${esc(t.channel)} · ${esc(t.stamp)}</small>
       <h3>${deviceAnchor(job.equipment_id)}</h3>${badge(job.stage,job.closed?'green':'amber')} ${priorityBadge(job.priority)}
-      <p>${esc(t.caller)} · ${esc(job.description)}</p>${command('inspect','View repair',job.id)}`;
+      <p>${esc(t.caller)} · ${esc(job.description)}</p>${intakeInfo(job)}${command('inspect','View repair',job.id)}`;
     }))+
     panel('Gate passes & standby units',isAdmin()?ent('gate','Issue gate pass')+ent('standby','Add standby'):'',
       `<p>${live.length} outstanding · ${live.filter(r=>r.due<todayISO()).length} overdue</p>`+

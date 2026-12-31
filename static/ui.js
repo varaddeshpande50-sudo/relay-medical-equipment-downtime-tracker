@@ -316,7 +316,7 @@ function faultHistory(fault){
   }).join('');
   return `<article><small>Report #${fault.id} · ${fault.closed?'Closed':'Open'}</small> ${priorityBadge(fault.priority)}
     ${!fault.closed&&canWrite()?`<button class="link-btn" data-priority="${fault.id}">Change priority</button>`:''}
-    <h3>${esc(fault.description)}</h3>${fault.closed?'':workInfo(fault)}<p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
+    <h3>${esc(fault.description)}</h3>${intakeInfo(fault)}${fault.closed?'':workInfo(fault)}<p>${timestamp(fault.started_at)} ${correctButton(null)}</p>${updates}
     ${changes?`<h4>Time corrections</h4><ul>${changes}</ul>`:''}
     ${taskExtras(fault)}${fault.closed||pendingReview(fault)?'':`<button class="link-btn" data-action="repair" data-chosen="${fault.id}">Add repair update ${icon('arrow')}</button>`}</article>`;
 }

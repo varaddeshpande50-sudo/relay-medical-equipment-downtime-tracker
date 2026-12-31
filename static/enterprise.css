@@ -74,3 +74,10 @@ body.locked:has(.officer-area) #gate {grid-template-columns:minmax(0,1fr)}
  body[data-view=builder] #report-output table {min-width:0}
  body:has(.print-order) #dialog {overflow:visible}
 }
+.issue-facts,.issue-target {background:var(--wash);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px;margin:12px 0;line-height:1.65;overflow-wrap:anywhere}
+.issue-target small {display:block;margin-top:6px}
+.setup-list {padding-left:20px;line-height:1.6}
+.setup-list li {margin-bottom:10px}
+body[data-view] .passport a.secondary {background:white;color:#0b4b49;text-decoration:none;display:inline-flex;align-items:center;padding:9px 12px;border-radius:10px}
+#issue-preview .job {overflow-wrap:anywhere}
+.marker-alert::after {content:"";position:absolute;top:-2px;right:-2px;width:10px;height:10px;background:#df4b42;border:2px solid white;border-radius:50%}
