@@ -2,6 +2,11 @@
 
 // Translate interface copy locally, without replacing form nodes or submitting translated values.
 const hindiCopy={
+  'Quality & loans':'गुणवत्ता और उधार','Saved views':'सहेजे गए दृश्य','Fleet views':'उपकरण दृश्य','TV mode':'टीवी मोड',
+  'Annual inventory audit':'वार्षिक भौतिक सत्यापन','Regional reviews':'क्षेत्रीय समीक्षा','Review deadlines':'समीक्षा समय सीमा',
+  'Emergency loans':'आपातकालीन उधार','Repair or replace?':'मरम्मत या बदलाव?','Track repair':'मरम्मत की स्थिति',
+  'Rate repair':'मरम्मत का मूल्यांकन','Repeat breakdowns':'बार-बार खराबी','District performance':'जिला प्रदर्शन',
+  'Dictate issue':'बोलकर शिकायत दर्ज करें','Dictation language':'बोलने की भाषा','Review case':'मामले की समीक्षा',
   'Medical equipment downtime':'चिकित्सा उपकरण डाउनटाइम','Keep care':'देखभाल का सिलसिला','in motion.':'जारी रखें।',
   'Report a breakdown, track repairs and see which devices are ready for use.':'खराबी दर्ज करें, मरम्मत पर नज़र रखें और देखें कि कौन से उपकरण उपयोग के लिए तैयार हैं।',
   'QR issue reporting':'QR से शिकायत दर्ज करें','Repair history':'मरम्मत का इतिहास','Downtime reports':'डाउनटाइम रिपोर्ट',

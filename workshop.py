@@ -55,6 +55,8 @@ def open_fault(db, fid, pending=False):
 
 
 def strict(db):
+    if db.execute("SELECT 1 FROM workspace_info WHERE key='review_limits'").fetchone():
+        return True
     return not db.execute("SELECT 1 FROM workspace_info WHERE key='solo_admin' AND value='yes'").fetchone()
 
 
@@ -98,6 +100,8 @@ def change(db, route, d, user):
     fid = d.get('fault_id')
     device = d.get('equipment_id')
     if route == 'approval-policy':
+        if d.get('solo') and db.execute("SELECT 1 FROM workspace_info WHERE key='review_limits'").fetchone():
+            raise ValueError('Regional deadlines require technician sign-off.')
         if type(d.get('solo')) is not bool:
             raise ValueError('Choose an approval policy.')
         db.execute("INSERT OR REPLACE INTO workspace_info VALUES('solo_admin',?)", ('yes' if d['solo'] else 'no',))

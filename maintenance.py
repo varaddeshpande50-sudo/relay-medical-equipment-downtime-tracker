@@ -6,15 +6,17 @@ def read_service(db, devices, today):
     by_id = {device['id']: device for device in devices}
     for device in devices:
         device.update(plan=None, services=[])
+    checked={r[0] for r in db.execute('SELECT equipment FROM checked_plans')}
+    evidence=dict(db.execute('SELECT service,document FROM service_evidence'))
     for row in db.execute('SELECT * FROM service_plans'):
-        plan = dict(row)
+        plan = dict(row,verified=row['equipment_id'] in checked)
         days = (date.fromisoformat(plan['due_on']) - today).days
         plan['days_left'] = days
         plan['state'] = ('Overdue' if days < 0 else 'Due today' if days == 0 else
                          'Due soon' if days <= plan['remind_days'] else 'Scheduled')
         by_id[row['equipment_id']]['plan'] = plan
     for row in db.execute('SELECT * FROM service_history ORDER BY completed_on DESC, id DESC'):
-        by_id[row['equipment_id']]['services'].append(dict(row))
+        by_id[row['equipment_id']]['services'].append(dict(row,proof=evidence.get(row['id'])))
 
 
 def calendar_date(raw):

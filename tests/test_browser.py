@@ -240,6 +240,28 @@ window.addEventListener('load',async()=>{
    click('[data-enterprise=ticket]');
    check(find('#workflow [name=channel]'),'intake channels');
    close();
+   await go('quality');
+   click('[data-ctl=timeline]');
+   check(find('#dialog .case-log li'),'complaint history');
+   close();
+   click('[data-ctl=cost]');
+   find('#prices [name=quote]').value='300';
+   find('#prices [name=price]').value='4000';
+   find('#prices').requestSubmit();
+   await wait(()=>find('#forecast h3'));
+   close();
+   await go('fleet');
+   find('#fleet-query [name=min]').value='1000000';
+   find('#fleet-query [name=min]').dispatchEvent(new Event('input',{bubbles:true}));
+   check(find('#fleet-result').textContent.includes('0 matching'),'fleet filters');
+   await go('floor');
+   check(find('.zone .floor-unit'),'floor markers');
+   await go('overview');
+   click('[data-ctl=tv]');
+   click('[data-ctl=pause-tv]');
+   click('[data-ctl=next-tv]');
+   check(find('#relay-screen h1').textContent.includes('repair'),'TV rotation');
+   click('[data-ctl=exit-tv]');
    await go('procurement');
    click('[data-enterprise=supply]');
    check(find('#workflow [name=qty]'),'supply order');
@@ -307,7 +329,7 @@ window.addEventListener('load',async()=>{
     if(!document.querySelector('dialog[open] .mobile-menu [href="#floor"]'))throw Error('Mobile menu');
     document.querySelector('#dismiss').click();
     for(const page of ['overview','tasks','supplies','calibration','insights','equipment',
-                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders','command','register','lifecycle','assurance','builder','field','procurement','governance','desk','usage','atlas']){
+                       'handover','purchasing','planner','floor','inbox','recalls','budget','health','orders','command','register','lifecycle','assurance','builder','field','quality','fleet','procurement','governance','desk','usage','atlas']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
       if(page==='command')await wait(()=>document.querySelector('.raj-map polygon'));

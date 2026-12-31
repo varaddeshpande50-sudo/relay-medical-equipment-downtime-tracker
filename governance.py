@@ -52,6 +52,8 @@ def save(db,route,d,user,primary,branch):
         db.execute(f'INSERT OR REPLACE INTO {prefix}facilities VALUES(?,?,?,?,?)',
                    (branch,district,block,coordinate(d.get('latitude'),85.0511),coordinate(d.get('longitude'),180)))
         db.execute("INSERT OR REPLACE INTO workspace_info VALUES('district',?)",(district,))
+        import regional_review
+        regional_review.enrol_pending(db,prefix,branch)
         d['name']=district+' / '+block
     elif route=='/api/officer':
         if branch or not user.get('central'):
@@ -172,6 +174,8 @@ def report(primary,branch,user,connect,month=None):
     month=month or date.today().isoformat()[:7]
     if not re.fullmatch(r'(19|20)\d{2}-(0[1-9]|1[0-2])',month):
         raise ValueError('Choose a calendar month.')
+    import regional_review
+    previous=(datetime.strptime(month,'%Y-%m')-timedelta(days=1)).strftime('%Y-%m')
     with closing(connect(primary)) as root:
         root.execute('BEGIN')
         role=officer(root,user) if user.get('role')=='Officer' else None
@@ -192,7 +196,7 @@ def report(primary,branch,user,connect,month=None):
             with closing(connect(path)) as db:
                 db.execute('BEGIN')
                 item=dict(site) if site else dict(district=lifecycle.district(db),block='')
-                item.update(id=key,name=name,score=monthly(db,month))
+                item.update(id=key,name=name,score=monthly(db,month),prior=monthly(db,previous))
                 if role:
                     item['count']=db.execute('SELECT COUNT(*) FROM equipment WHERE retired_at IS NULL').fetchone()[0]
                 sites.append(item)
@@ -207,4 +211,5 @@ def report(primary,branch,user,connect,month=None):
         if user.get('central') and not branch:
             staff=[dict(r) for r in root.execute("""SELECT o.*,u.name,u.enabled FROM officers o
                 JOIN users u ON u.id=o.account""")]
-    return dict(sites=sites,bills=bills,month=month,officers=staff,role=dict(role) if role else None)
+        cases=regional_review.visible_cases(root,user,branch,role,names)
+    return dict(sites=sites,cases=cases,ranks=regional_review.district_ranks(sites,previous),bills=bills,month=month,officers=staff,role=dict(role) if role else None)

@@ -31,7 +31,7 @@ function serviceDesk(){
       const job=jobById(t.fault_id);
       return `<small>TK-${t.id} · ${esc(t.channel)} · ${esc(t.stamp)}</small>
       <h3>${deviceAnchor(job.equipment_id)}</h3>${badge(job.stage,job.closed?'green':'amber')} ${priorityBadge(job.priority)}
-      <p>${esc(t.caller)} · ${esc(job.description)}</p>${intakeInfo(job)}${command('inspect','View repair',job.id)}`;
+      <p>${esc(t.caller)} · ${esc(job.description)}</p>${intakeInfo(job)}${ctl('timeline','Track repair',job.id)}${command('inspect','View repair',job.id)}`;
     }))+
     panel('Gate passes & standby units',isAdmin()?ent('gate','Issue gate pass')+ent('standby','Add standby'):'',
       `<p>${live.length} outstanding · ${live.filter(r=>r.due<todayISO()).length} overdue</p>`+

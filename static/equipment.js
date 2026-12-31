@@ -80,7 +80,7 @@ function serviceDetails(d){
     <p>${serviceBadge(d)} ${d.plan?day(d.plan.due_on):''}</p>
     ${serviceButtons(d)}
     ${d.services.length?`<details><summary>Service history (${d.services.length})</summary>
-      ${d.services.map(s=>`<p><strong>${day(s.completed_on)}</strong> · Due ${day(s.due_on)}<br>${esc(s.note)}</p>`).join('')}
+      ${d.services.map(s=>`<p><strong>${day(s.completed_on)}</strong> · Due ${day(s.due_on)}<br>${esc(s.note)} ${s.proof?downloadFile(s.proof,'Verified checklist · Evidence'):''}</p>`).join('')}
     </details>`:''}</section>`;
 }
 
@@ -95,11 +95,13 @@ function serviceForm(d, action){
       <label>Repeat every (days)<input type="number" name="repeat_days" min="1" max="3650"
         placeholder="Leave blank for one service" value="${plan?.repeat_days??''}"></label>
       <label>Remind me this many days before<input type="number" name="remind_days" min="0" max="365" required value="${plan?.remind_days??7}"></label>
+      <label class="check-row"><input type="checkbox" name="verified" checked ${plan?.verified?'disabled':''}>Require a checklist and evidence to log service</label>
       <p class="muted">Reminders appear on Overview and Maintenance. Use 0 for a reminder on the due date.</p>
       ${plan?`<button type="button" class="link-btn" data-service="cancel" data-id="${d.id}">Cancel this plan</button>`:''}`;
   } else if (action==='complete'){
     fields = `<label>Service date<input type="date" name="completed_on" value="${today}" max="${today}" required></label>
       <label>Work performed (optional)<textarea name="note" maxlength="500"></textarea></label>
+      ${plan.verified?data.quality.checks.map((c,i)=>`<label class="check-row"><input type="checkbox" name="item${i}" required>${esc(c)}</label>`).join('')+fileField('proof','Service evidence').replace('type="file"','type="file" required'):''}
       <p class="muted">${plan.repeat_days?'Next service will be due '+plan.repeat_days+' days after this service.':'This completes the one-time plan.'} Open faults stay open.</p>`;
   } else {
     fields = '<p>Stop reminders for this plan? Completed services stay in the device history.</p>';
@@ -114,11 +116,16 @@ function serviceForm(d, action){
     const form = e.currentTarget, submit = form.querySelector('[type=submit]');
     const fields = Object.fromEntries(new FormData(form));
     if (action==='save'){
+      fields.verified = !!plan?.verified||fields.verified==='on';
       fields.remind_days = Number(fields.remind_days);
       fields.repeat_days = fields.repeat_days ? Number(fields.repeat_days) : null;
     }
     submit.disabled = true;
     try {
+      if(action==='complete'&&plan.verified){
+        fields.proof=await encodeFile(fields.proof);
+        fields.checklist=data.quality.checks.filter((c,i)=>fields['item'+i]);
+      }
       await post('maintenance', {...fields, equipment_id:d.id, plan_id:plan?.id??null, action});
       if (form.isConnected) $('#dialog').close();
       notify({save:'Service plan saved',complete:'Service logged',cancel:'Service plan cancelled'}[action]);
@@ -171,10 +178,10 @@ function findLabel(input){
   return [...data.equipment,...data.retired].find(d=>d.label_code===code);
 }
 
-function scanForm(onScan=d=>detail(d.id)){
+function scanForm(onScan=d=>detail(d.id),raw=false){
   modal('Scan equipment', `<form class="form" id="scan-form">
     <label>Label code or scanned link<input name="code" autofocus required autocomplete="off" placeholder="Enter the 12-character code"></label>
-    <button type="submit" class="primary">Open history</button>
+    <button type="submit" class="primary">${raw?'Verify label':'Open history'}</button>
     <button type="button" class="secondary" id="scan-camera">Use camera</button>
     <video muted autoplay playsinline hidden></video>
     <p class="muted">Use a USB scanner or type the code under the QR. Camera scanning needs a browser with QR detection.</p>
@@ -191,7 +198,7 @@ function scanForm(onScan=d=>detail(d.id)){
     dialog.removeEventListener('close',stop);
   }
   function open(input){
-    const d = findLabel(input);
+    const d = raw?input.trim():findLabel(input);
     if (!d) { error.textContent = 'Unknown label. Check the code and workspace.'; return false; }
     stop();
     onScan(d);

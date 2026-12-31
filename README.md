@@ -4,7 +4,34 @@
 
 Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. Teams can assign repairs, follow critical deadlines, compare repair spending and review upcoming warranty and contract renewals. Relay also flags potential recall matches for review.
 
-## Relay Enterprise
+## Relay Enterprise 2.0
+
+Before upgrading, stop the server and back up the main database and its branch folder together. Start Relay with the existing database path. The schema upgrades automatically. Signed repairs and outstanding committee approvals at enrolled hospitals enter the new review queue once, when the database first opens. Open each branch after upgrading.
+
+### Regional approvals and accountability
+
+- Enrol each hospital and create regional officers as described below. In **Approvals → Review deadlines**, set 1–720 hours per level for new cases. The default is 36 hours per level. These are configurable operating choices.
+- A signed repair at an enrolled site needs **Hospital → Block → District → State** decisions. The overdue flag advances to higher levels in the live queue as deadlines pass. Only the assigned level can decide. An admin completes restoration separately in **Tasks**, including OTP when enabled. Return a rejected sign-off for correction and resubmission. An existing solo-admin exception allows unsigned local restoration until review deadlines are configured. Saving deadlines requires sign-off and prevents enabling that exception. Unenrolled hospitals keep their local process.
+- In **Lifecycle**, a technician recommends condemnation and a hospital admin records the committee document. The district reviewer decides in **Approvals**. Record the auction and disposal certificate in Lifecycle after district approval. Retain the original evidence with the printable record.
+- Vendors can challenge their own confirmed penalties. An admin must record a reason to uphold or reverse an appeal. Keep the original assessment for audit. No payment is issued.
+- **District performance** ranks districts in the signed-in user's scope by the share of evaluated complaints meeting the monthly 48-hour target. It shows the prior month, shares ranks for ties and leaves districts without evaluated cases unranked.
+
+### Quality & loans
+
+- An admin requests emergency equipment from another hospital with a return date. The lender approves and assigns an available device. Scan its existing QR label for dispatch, receipt, send-back and return confirmation. The lender retains the asset register entry. Loan custody is separate from fault status. Both hospitals see in-app reminders from two days before return through overdue handoffs.
+- Start one annual inventory round per hospital. Scan each label, record the observed location and review mismatches against the starting register. Confirm outstanding items before closing the audit.
+- New breakdowns within 30 days of a restoration open an investigation. Record findings, open **Track repair** to inspect the timeline and collect one departmental rating from 1 to 10 per restored fault.
+- **Repair or replace?** compares the repair quote plus recorded costs of restored faults opened in the last 365 days with a replacement price. Check incomplete costs, warranty and remaining service life. The comparison runs locally. A separate optional cloud explanation requires configuration and confirmation of the preview. It cannot approve a purchase or retirement.
+- **Maintenance** selects checklist and evidence by default when scheduling service. Existing plans continue unchanged until edited. Once enabled, every completion requires all three checks and an attachment through the end or cancellation of the plan.
+
+### Display and input
+
+- Drag a device between rooms on **Floor plan**, or choose **Move** on touch screens. Confirm the physical move before updating the register. Rooms are schematic. The display refreshes every 30 seconds.
+- **Overview → TV mode** rotates through hospital metrics every 12 seconds. Pause, advance or exit from the display. **Saved views** keeps named fleet filters and overview layouts for the current account in this browser.
+- Choose Hindi or English (India) when dictating a fault. Browser support and microphone permission are required. Audio may be processed externally by the browser's provider. Avoid patient details and check the transcript before submitting. Typing remains available.
+
+
+## Enterprise setup
 
 Use the **Enterprise** section of the sidebar or the mobile menu. Upgrade by stopping Relay, backing up the primary database and all its branch files together and starting the new version against those same paths. No new Python dependencies are required. All sample thresholds below are local operating choices. Relay has no live connection to e-Upkaran, a telephony network or a payment processor.
 
@@ -14,7 +41,7 @@ The overview opens with fleet measures on phones for admins and viewers. Technic
 
 1. As Super Admin, open each hospital and choose **Hospital map → Enrol hospital**. Enter a district, a consistent block name and verified decimal coordinates. Map markers identify hospitals. Switch to **Equipment markers** for device counts and individual passport links grouped at the hospital coordinates. These are site locations, not live equipment GPS positions. Choose a marker cluster to zoom in and select a hospital to inspect its register. Only the Super Admin sees other facilities on this map. The existing schematic district map continues to work offline in an open session.
 2. **Load OpenStreetMap** requests the visible tiles directly from [OpenStreetMap](https://www.openstreetmap.org/copyright). The tile service receives the viewing area and normal browser request metadata. No hospital or device names are sent. The map works as a marker preview with a site list before activation. Tiles need an internet connection. Follow the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and use a suitable hosted or self-managed provider for large deployments.
-3. From the primary hospital choose **Approvals → Add officer**. Create separate Block, District and State accounts. Choose a representative site for block and district scope. Regional officers use the primary login and see only their approval queue, supporting invoices and scores for the assigned area. The Super Admin can disable accounts or reset passwords in **Manage users**. Use dedicated addresses for reviewers.
+3. From the primary hospital choose **Approvals → Add officer**. Create separate Block, District and State accounts. Choose a representative site for block and district scope. Regional officers use the primary login and see only their review queues, supporting invoices and scores for the assigned area. The Super Admin can disable accounts or reset passwords in **Manage users**. Use dedicated addresses for reviewers.
 4. **Procurement** handles equipment separately from spare parts. Draft an order with supplier, price, quantity and expected date, issue it, mark it shipped and record each receipt with a unique asset tag. A receipt creates a device for inventory verification and commissioning. Orders and phone complaints are internal entries. Relay does not call suppliers or answer phone calls automatically.
 5. **Approvals** accepts a PDF invoice from an admin for a fully received supply order or closed vendor job. One invoice per source. Supply totals must match. Check the document at each step in order, starting with Hospital, then Block, District and State. A rejection keeps the decision history and allows a corrected invoice. Submitted invoices retain their approval area if the facility moves. Only the originating hospital admin records a completed payment reference after approval. No funds move.
 6. **Monthly compliance** scores complaints opened in the selected calendar month against a 48-hour restoration target. Open cases still within target are pending. The grade is A at 95% or above, B at 85%, C at 70%, otherwise D. No evaluated cases produces a dash. This is a live cohort report, so late resolutions can update previous months. Contractual SLA and penalty calculations are separate. Download CSV for a dated record.

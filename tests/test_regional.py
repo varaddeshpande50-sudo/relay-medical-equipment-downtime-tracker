@@ -175,6 +175,16 @@ class Regional(Base):
         self.assertEqual(sla['amount'],42500)
         self.assertTrue(sla['breach'])
         self.assertFalse(sla['active'])
+        appeal=dict(id=1,note="Signed on arrival")
+        vendor.call("appeal",appeal,201)
+        vendor.call("appeal",appeal,400)
+        vendor.call("ruling",appeal,403)
+        a("ruling",dict(appeal,decision="Reverse"),201)
+        a("ruling",dict(appeal,decision="Uphold"),400)
+        updated=a("dashboard")["hospital"]["orders"][0]
+        self.assertEqual(updated["penalty"],42500)
+        self.assertEqual(updated["sla"]["amount"],0)
+        self.assertEqual(vendor.call("vendor")["orders"][0]["appeal"]["decision"],"Reverse")
 
     def test_default_internal_no_payment(self):
         a=self.admin.call

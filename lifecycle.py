@@ -36,7 +36,9 @@ def stage(db,key):
         ORDER BY id DESC""",(key,))
     for row in steps:
         if row[0] in ('Rejected','Cancelled'):
-            next(steps,None)
+            prior=next(steps,None)
+            if prior and prior[0]=='Committee approval':
+                next(steps,None)
         else:
             return row[0]
     return ''
@@ -71,8 +73,8 @@ def milestone(db,d,user):
         if all(c in checks for c in CHECKS):
             step='Ready'
     elif step=='Proposed' and not locked:
-        pass
-    elif step=='Rejected' and prev=='Proposed' and admin:
+        operations.block_dispatch(db,key,True)
+    elif step=='Rejected' and prev in ('Proposed','Committee approval') and admin:
         pass
     elif step and NEXT.get(prev)==step and (admin or step in ('Installed','Inspected')):
         if step in ('Installed','Accepted','Committee approval','Disposed'):
@@ -108,6 +110,7 @@ def ship(db,d,user,primary,branch):
     if action=='request' and user.get('central'):
         key=number(d.get('equipment_id'))
         operations.active(db,key)
+        operations.block_dispatch(db,key,True)
         to=number(d.get('destination'),0,9999)
         if to==branch or to not in directory or stage(db,key) in ('Proposed','Committee approval','Auction','Transfer requested'):
             raise ValueError('Choose a different hospital and an eligible device.')

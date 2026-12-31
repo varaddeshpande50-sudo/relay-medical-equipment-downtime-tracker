@@ -414,3 +414,52 @@ CREATE TABLE IF NOT EXISTS issue_details (
     required_by TEXT NOT NULL, estimate INTEGER, checks TEXT NOT NULL,
     response_key TEXT UNIQUE, submitted TEXT
 );
+
+-- Enterprise 2.0. Only the primary database owns regional reviews and loans.
+CREATE TABLE IF NOT EXISTS review_board (
+    id INTEGER PRIMARY KEY, hospital INTEGER NOT NULL, district TEXT NOT NULL, block TEXT NOT NULL,
+    kind TEXT NOT NULL, source INTEGER NOT NULL, equipment INTEGER NOT NULL, title TEXT NOT NULL,
+    summary TEXT NOT NULL, stage TEXT NOT NULL, limits TEXT NOT NULL, entered TEXT NOT NULL,
+    history TEXT NOT NULL, UNIQUE(hospital,kind,source)
+);
+CREATE TABLE IF NOT EXISTS loans (
+    id INTEGER PRIMARY KEY, lender INTEGER NOT NULL, borrower INTEGER NOT NULL, request TEXT NOT NULL,
+    due TEXT NOT NULL, stage TEXT NOT NULL, equipment INTEGER, label TEXT, asset TEXT, history TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lent_assets (
+    equipment INTEGER PRIMARY KEY REFERENCES equipment(id), loan INTEGER UNIQUE NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repair_feedback (
+    fault INTEGER PRIMARY KEY REFERENCES faults(id), department TEXT NOT NULL, rating INTEGER NOT NULL,
+    note TEXT NOT NULL, actor INTEGER REFERENCES users(id), stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS investigations (
+    fault INTEGER PRIMARY KEY REFERENCES faults(id), prior INTEGER NOT NULL, actor INTEGER REFERENCES users(id),
+    findings TEXT, stamp TEXT
+);
+CREATE TRIGGER IF NOT EXISTS repeat_failure AFTER INSERT ON faults
+BEGIN
+    INSERT INTO investigations(fault, prior)
+    SELECT NEW.id, f.id FROM faults f JOIN repairs r ON r.fault_id=f.id
+    WHERE f.equipment_id=NEW.equipment_id AND f.id<>NEW.id AND r.kind='restored'
+    AND julianday(NEW.started_at)-julianday(r.occurred_at) BETWEEN 0 AND 30
+    ORDER BY r.occurred_at DESC LIMIT 1;
+END;
+CREATE TABLE IF NOT EXISTS penalty_appeals (
+    work INTEGER PRIMARY KEY REFERENCES assessments(work_id), claim TEXT NOT NULL,
+    submitted TEXT DEFAULT(datetime('now','localtime')), decision TEXT, reason TEXT, reviewer INTEGER, decided TEXT
+);
+CREATE TABLE IF NOT EXISTS audit_rounds (
+    year INTEGER PRIMARY KEY, started TEXT DEFAULT(datetime('now','localtime')), closed TEXT, report TEXT
+);
+CREATE TABLE IF NOT EXISTS audit_items (
+    year INTEGER REFERENCES audit_rounds(year), equipment INTEGER REFERENCES equipment(id),
+    expected TEXT NOT NULL, actual TEXT, verifier INTEGER REFERENCES users(id), checked TEXT, PRIMARY KEY(year,equipment)
+);
+CREATE TABLE IF NOT EXISTS service_evidence (
+    service INTEGER PRIMARY KEY REFERENCES service_history(id), document INTEGER NOT NULL REFERENCES documents(id),
+    checklist TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS checked_plans (
+    equipment INTEGER PRIMARY KEY REFERENCES equipment(id)
+);

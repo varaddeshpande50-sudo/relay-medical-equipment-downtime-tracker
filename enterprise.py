@@ -26,10 +26,16 @@ def orders(db, vendor=None):
         returned.setdefault(r['work_id'],[]).append(dict(r))
     ratings=dict(db.execute('SELECT work_id,rating FROM work_ratings'))
     visible={}
+    appeals={r['work']:dict(r) for r in db.execute('SELECT work,claim,submitted,decision,reason,decided FROM penalty_appeals')}
     clocks=contracts.timers(db)
     for row in rows:
         if row['id'] in clocks:
             row['sla']=clocks[row['id']]
+            if row['sla']['decision']=='Confirm':
+                row['penalty']=row['sla']['amount']
+                row['appeal']=appeals.get(row['id'])
+                if row['appeal'] and row['appeal']['decision']=='Reverse':
+                    row['sla'].update(amount=0,decision='Reversed')
             if vendor:
                 for attr in ('proposed','decision','reason','amount'):
                     row['sla'].pop(attr)

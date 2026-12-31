@@ -62,6 +62,8 @@ function inboxPage(){
   const visible=alertsNow();
   const list=visible.concat(data.plan.alerts.filter(a=>a.wake&&a.wake>data.as_of));
   const reminders=[
+    ...dueCases().map(c=>`<a class="secondary small" href="#governance">Review ${c.id} · ${c.attention} attention</a>`),
+    ...dueLoans().map(r=>`<a href="#quality" class="secondary small">Loan ${r.id} · ${r.due<todayISO()?'Overdue':'Return due'} ${r.due}</a>`),
     ...data.field.expiring.map(r=>`<a href="#procurement" class="secondary small">${esc(devices.get(r.equipment_id).asset_tag)} · Renewal · ${esc(r.contract_end)}</a>`),
     ...data.field.custody.filter(r=>!r.returned&&r.due<todayISO()).map(r=>`<a href="#desk" class="secondary small">${esc(r.kind)} #${r.id} · Overdue</a>`),
     ...data.hospital.orders.filter(w=>w.sla?.active).map(w=>`<a href="#assurance" class="secondary small"><span>SLA breach</span> · ${workNumber(w.id)} · ${esc(w.asset_tag)}</a>`),
@@ -193,13 +195,9 @@ function floorPage(){
   if(!rooms.some(r=>r.name===roomChoice))roomChoice=rooms[0]?.name||'';
   const selected=rooms.find(r=>r.name===roomChoice);
   return panel('Equipment locations',(canWrite()?op('scan-move','Scan to move'):'')+(isAdmin()?op('room','Map a room'):''),
-    `<p class="muted">Last recorded locations · select a room to see its equipment and custodians. The schematic is editable and does not track live positions.</p>
+    `<p class="muted">Drag devices between mapped rooms or choose Move. Confirm each physical move. Status refreshes every 30 seconds.</p>
     <div class="work-tabs">${floors.map(n=>`<button class="secondary small" data-floor="${esc(n)}" aria-pressed="${floorChoice===n}">${esc(n)}</button>`).join('')}</div>
-    <div class="floor-scroll"><div class="floor-map ${floorChoice==='Unmapped'?'auto':''}">${rooms.map(room=>{
-      const list=inRoom(room.name), down=list.filter(d=>d.open).length;
-      return `<button class="room-cell" data-room="${esc(room.name)}" aria-pressed="${roomChoice===room.name}" style="${room.x?'grid-area:'+room.y+'/'+room.x:''}">
-        <b>${esc(room.name)}</b><small>${list.length} devices</small>${down?badge(down+' unavailable','coral'):''}</button>`;
-    }).join('')||'<p>No rooms yet.</p>'}</div></div>`)+
+    <div class="floor-scroll"><div class="floor-map ${floorChoice==='Unmapped'?'auto':''}">${rooms.map(mappedRoom).join('')||'<p>No rooms yet.</p>'}</div></div>`)+
     (selected?panel(esc(roomChoice),isAdmin()?op('map-selection',selected.id?'Reposition':'Place on floor'):'',
       inRoom(roomChoice).map(d=>`<div class="log-row"><button class="asset-button" data-detail="${d.id}">${asset(d)}</button>
         <span>${esc(d.transfers[0]?.custodian||'No custodian recorded')}</span>${badge(d.status,statusColor[d.status])}</div>`).join('')||emptyState('This room is empty.')):'');

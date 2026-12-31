@@ -51,7 +51,7 @@ async function showFieldNotice(body){
 function checkFieldAlerts(){
   if(!('Notification' in window)||Notification.permission!=='granted'||!preference('alerts-enabled',false))return;
   const notices=data.plan.alerts.filter(a=>!a.seen&&(!a.wake||a.wake<=data.as_of)).map(a=>'a'+a.id)
-    .concat(data.hospital.orders.filter(w=>w.sla?.active).map(w=>'w'+w.id),
+    .concat(dueLoans().map(l=>'loan'+l.id),dueCases().map(c=>'review'+c.id+c.attention),data.hospital.orders.filter(w=>w.sla?.active).map(w=>'w'+w.id),
       data.faults.filter(f=>!f.closed&&f.priority==='Critical'&&(isAdmin()||f.owner===account.id)).map(f=>'c'+f.id));
   const prior=preference('last-notices',[]);
   if(notices.some(key=>!prior.includes(key)))showFieldNotice('New assignments or urgent alerts. Open Relay to review.');

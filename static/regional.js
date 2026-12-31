@@ -6,7 +6,7 @@ const regionEvents=id=>data.region.events.filter(e=>e.equipment_id===id);
 function phaseOf(id){
   const list=regionEvents(id).filter(e=>e.stage!=='Department');
   for(let i=0;i<list.length;i++){
-    if(['Rejected','Cancelled'].includes(list[i].stage))i++;
+    if(['Rejected','Cancelled'].includes(list[i].stage)){i++;if(list[i]?.stage==='Committee approval')i++;}
     else return list[i].stage;
   }
   return 'Registered';
@@ -21,7 +21,7 @@ function assetPassport(d){
   return `<div class="passport"><small>Digital passport</small><h3>${esc(data.hospital.name)} · ${esc(departmentOf(d))}</h3>
     <p>${esc(data.region.district)} · ${esc(d.asset_tag)} · ${badge(phaseOf(d.id),'green')}</p>
     <p><span>Purchase cost</span> ${d.profile.paid==null?'—':rupees(d.profile.paid)} · <span>Lifetime repairs</span> ${rupees(d.lifetime_paise)}</p>
-    ${!d.retired_at?stageButtons(d)+intakeButtons(d):''}</div>${progressRail(d)}
+    ${!d.retired_at?stageButtons(d)+intakeButtons(d):phaseOf(d.id)==='Disposed'?ctl('certificate','Disposal certificate',d.id):''}</div>${progressRail(d)}
     ${events.length?'<h3>Lifecycle documents</h3>'+events.map(r=>downloadFile(r.document,esc(r.stage+' · '+r.stamp))).join('<br>'):''}`;
 }
 function eventRow(r){
@@ -35,13 +35,19 @@ function stageButtons(d){
   if(!canWrite())return '';
   const state=phaseOf(d.id), next=nextStage[state], admin=isAdmin();
   const steps=[];
+  const enrolled=data.field.sites.some(s=>s.hospital===data.hospital.id);
+  if(state==='Committee approval'&&enrolled){
+    const review=data.quality.disposals?.find(c=>c.equipment===d.id);
+    if(review?.stage==='Rejected'&&admin)return regionButton('Rejected','Acknowledge district rejection',d.id);
+    if(review?.stage!=='Approved')return '<a class="link-btn" href="#governance">District review · Approvals</a>';
+  }
   if(['Proposed','Committee approval','Auction'].includes(state)){
     if(admin)steps.push(next);
     if(admin&&state==='Proposed')steps.push('Rejected');
   }else if(state!=='Transfer requested'){
     if(next&&(next!=='Accepted'||admin))steps.push(next);
     if(!['Accepted','Inspected','Installed'].includes(state))steps.push('Checklist');
-    steps.push('Proposed');
+    if(!enrolled||account.role==='Technician')steps.push('Proposed');
     if(account.central&&data.hospital.directory?.length>1)steps.push('request');
   }
   return '<div class="tile-actions">'+steps.map(s=>regionButton(s,stageLabels[s]||'Transfer to hospital',d.id)).join('')+'</div>';
@@ -103,6 +109,7 @@ function deadlinePanel(w,vendor){
       <strong class="${s.seconds<0?'breached':''}" ${!s.done?'data-until="'+(Date.now()+1000*s.seconds)+'"':''}>${s.done?esc(s.done)+(s.seconds<0?' !':' ✓'):clockText(s.seconds)}</strong></p>`).join('')}
     ${t.breach?badge(t.active?'SLA breach':'Late milestone','coral'):''}
     ${canAct&&action?hospitalAction(action,action==='attend'?'Record attendance':'Acknowledge',w.id):''}
+    ${penaltyUI(w,vendor)}
     ${t.proposed?`<p>${badge(t.decision||'Proposed penalty','amber')} ${rupees(t.amount??t.proposed)}</p>${esc(t.reason||'')}`:''}
     ${isAdmin()&&t.closed&&t.proposed&&!t.decision?regionButton('assess','Review penalty',w.id):''}</div>`;
 }

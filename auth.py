@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/form-settings','/api/responses','/api/site','/api/officer','/api/invoice','/api/custody','/api/supply','/api/closure-code','/api/district','/api/contract','/api/shipment','/api/assessment','/api/evidence','/api/departments','/api/branch','/api/budget','/api/skills','/api/ladder','/api/import','/api/ai-settings','/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/review-clock','/api/loan','/api/ruling','/api/stocktake','/api/form-settings','/api/responses','/api/site','/api/officer','/api/invoice','/api/custody','/api/supply','/api/closure-code','/api/district','/api/contract','/api/shipment','/api/assessment','/api/evidence','/api/departments','/api/branch','/api/budget','/api/skills','/api/ladder','/api/import','/api/ai-settings','/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -140,7 +140,7 @@ def read_json(env):
     if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
         raise ValueError('Use application/json.')
     length = int(env.get('CONTENT_LENGTH') or 0)
-    limit = 5700000 if env.get('PATH_INFO') in ('/api/faults','/api/repairs','/api/calibration','/api/document','/api/responses','/api/invoice','/api/lifecycle','/api/import') else 131072
+    limit = 5700000 if env.get('PATH_INFO') in ('/api/maintenance','/api/faults','/api/repairs','/api/calibration','/api/document','/api/responses','/api/invoice','/api/lifecycle','/api/import') else 131072
     if not 0 < length <= limit:
         raise ValueError('Request is empty or too large.')
     data = json.loads(env['wsgi.input'].read(length))
@@ -292,9 +292,9 @@ def protect(app, path, connect, setup_code, https_host=None):
                     cookie('relay','',0)
                     db.commit()
                     return reply('200 OK',saved=True)
-                if regional and (primary or route not in ('/api/oversight','/api/voucher','/api/decision')):
+                if regional and (primary or route not in ('/api/oversight','/api/voucher','/api/decision','/api/regional-review')):
                     return reply('403 Forbidden',error='Use the regional approval portal.')
-                if vendor and route not in ('/api/vendor','/api/work'):
+                if vendor and route not in ('/api/vendor','/api/work','/api/appeal'):
                     return reply('403 Forbidden',error='Vendor access is restricted to assigned work orders.')
                 if route=='/api/branch' and (primary or not central):
                     return reply('403 Forbidden',error='Use the primary Super Admin workspace.')

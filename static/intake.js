@@ -33,7 +33,7 @@ function detailedIssue(d){
     <small>${esc(data.hospital.name)} · ${esc(d.location)}</small></div>
     <p>Use hospital local time. Do not include patient details. Saving here records an outage immediately.</p>`+
     inputField('Reported by','caller','text',account.name,'maxlength="100" required')+
-    noteField('Issue details')+'<small>Describe symptoms, alarms, error codes and what stopped working.</small>'+
+    noteField('Issue details')+voicePanel()+'<small>Describe symptoms, alarms, error codes and what stopped working.</small>'+
     priorityField()+regionalSelect('Service impact','impact',listValues(data.intake.impacts))+
     inputField('Downtime started','timestamp','datetime-local',now,`required max="${now}"`)+
     inputField('Fix requested by','required_by','datetime-local')+

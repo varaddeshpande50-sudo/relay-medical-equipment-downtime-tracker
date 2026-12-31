@@ -40,6 +40,8 @@ def restore(db, data, stamp, note):
 
 
 def block_dispatch(db,key,retiring=False):
+    if db.execute('SELECT 1 FROM lent_assets WHERE equipment=?',(key,)).fetchone():
+        raise ValueError('Confirm the hospital loan return first.')
     if db.execute("""SELECT 1 FROM custody WHERE equipment_id=? AND returned IS NULL
                     AND (kind='Gate pass' OR ?)""",(key,retiring)).fetchone():
         raise ValueError('Confirm the outstanding equipment return first.')

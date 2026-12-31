@@ -45,6 +45,8 @@ def book(db,d,uid):
         device=open_fault(db,fid)
     if device is not None:
         active(db,device)
+        if db.execute('SELECT 1 FROM lent_assets WHERE equipment=?',(device,)).fetchone():
+            raise ValueError('Equipment is on loan.')
     if tech is not None:
         if not db.execute("SELECT 1 FROM users WHERE id=? AND enabled=1 AND role='Technician'",
                           (number(tech),)).fetchone():

@@ -2,15 +2,15 @@
 
 const navGroups={
   Operations:['overview','command','inbox','tasks','orders','handover','planner','maintenance'],
-  Enterprise:['field','desk','usage','procurement','governance','atlas','builder'],
+  Enterprise:['quality','fleet','field','desk','usage','procurement','governance','atlas','builder'],
   Assets:['equipment','register','lifecycle','floor','supplies','purchasing','calibration','recalls'],
   Reports:['assurance','health','insights','costs','budget','events']
 };
-const navIcons={desk:'tool',usage:'clock',procurement:'box',governance:'shield',atlas:'clinic',builder:'layers',field:'device',command:"pulse",lifecycle:"history",assurance:"shield",register:"layers",health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
+const navIcons={quality:'check',fleet:'layers',desk:'tool',usage:'clock',procurement:'box',governance:'shield',atlas:'clinic',builder:'layers',field:'device',command:"pulse",lifecycle:"history",assurance:"shield",register:"layers",health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
   maintenance:'clock',equipment:'device',floor:'clinic',supplies:'box',purchasing:'plus',calibration:'check',
   recalls:'shield',insights:'layers',costs:'book',events:'history'};
 function updateInbox(){
-  const unread=alertsNow().filter(a=>!a.seen).length;
+  const unread=alertsNow().filter(a=>!a.seen).length+dueLoans().length+dueCases().length;
   $('#inbox-link').textContent='Inbox'+(unread?' · '+unread:'');
 }
 function pinnedPages(){

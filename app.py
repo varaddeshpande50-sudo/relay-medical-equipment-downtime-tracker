@@ -5,6 +5,8 @@ import enterprise
 import lifecycle
 import monitoring
 import governance
+import regional_review
+import quality
 import icons
 import intake
 import fieldwork
@@ -39,12 +41,14 @@ from demo import seed
 from downtime import working_minutes
 from clinic import correct_time, parse_week, read_week, save_week
 import recalls
-from maintenance import read_service, update_service
+from maintenance import read_service
 from labels import qr_svg
 from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/control.js': ('control.js','text/javascript'),
+    '/control.css': ('control.css','text/css'),
     '/signal.js': ('signal.js','text/javascript'),
     '/signal.css': ('signal.css','text/css'),
     '/RelayForm.gs': ('RelayForm.gs','text/plain'),
@@ -91,6 +95,8 @@ HOSPITAL_ROUTES.update(lifecycle.ACTIONS)
 HOSPITAL_ROUTES.update(governance.ROUTES)
 HOSPITAL_ROUTES.update(fieldwork.ROUTES)
 HOSPITAL_ROUTES.update(intake.ROUTES)
+HOSPITAL_ROUTES.update(regional_review.ROUTES)
+HOSPITAL_ROUTES.update(quality.ROUTES)
 HOSPITAL_ROUTES['/api/closure-code']='Requested closure verification'
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
@@ -106,7 +112,7 @@ def connect(path):
     return db
 
 
-def initialize(path, demo=True):
+def initialize(path, demo=True, *, primary=None, branch=0):
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect(path)) as db, db:
         db.executescript((ROOT / 'schema.sql').read_text())
@@ -123,6 +129,9 @@ def initialize(path, demo=True):
             db.execute('INSERT INTO workspace_info(key,value) VALUES(?,?)',
                        ('initial_records', 'demo' if demo else 'empty'))
             db.execute('PRAGMA user_version = 1')
+        # Upgrade signed repairs and committee proposals already waiting at enrolled sites.
+        prefix = governance.registry(db, primary, branch)
+        regional_review.enrol_pending(db, prefix, branch)
 
 
 def dashboard(db, days, now):
@@ -173,7 +182,9 @@ def dashboard(db, days, now):
     daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
     capacity = working_minutes([(beginning,now)],beginning,now,shifts,holidays=holidays)
     retired = []
+    lent=dict(db.execute('SELECT equipment,loan FROM lent_assets'))
     for device in devices:
+        device['loan']=lent.get(device['id'])
         key = device['id']
         retired_at = device['retired_at']
         end = min(datetime.fromisoformat(retired_at),now) if retired_at else now
@@ -304,7 +315,7 @@ def record(db, route, data, user):
                 raise ValueError('Choose an open fault.')
             return
     if route == '/api/maintenance':
-        update_service(db, data, datetime.now().date())
+        quality.service(db,data,user)
         return
     if route == '/api/schedule':
         save_week(db, data)
@@ -471,9 +482,14 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             elif method=='POST' and route=='/api/summary':
                 data=auth.read_json(env)
                 with closing(connect(path)) as db:
-                    if not intelligence.ai_enabled(db):
+                    if data.get('analysis')=='replacement':
+                        summary=quality.analysis(db,data)
+                        if data.get('confirm') is True and not intelligence.ai_enabled(db):
+                            raise ValueError('Optional summaries are disabled.')
+                    elif not intelligence.ai_enabled(db):
                         raise ValueError('Optional summaries are disabled.')
-                    summary=intelligence.aggregate(db,data.get('equipment_id'))
+                    else:
+                        summary=intelligence.aggregate(db,data.get('equipment_id'))
                 if data.get('confirm') is True:
                     if data.get('preview')!=summary:
                         raise ValueError('History changed. Preview the new counts first.')
@@ -492,10 +508,13 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        result['quality']=quality.report(db)
+                        result['quality']['limits']=regional_review.limits(db)
                         result['field']=fieldwork.summary(db)
                         result['intake']=intake.report(db)
                         result['field']['otp']=verification.required()
                         with closing(connect(primary)) as book:
+                            result['quality'].update(regional_review.local_book(book,branch,user))
                             result['field']['sites']=[dict(r) for r in book.execute(
                                 'SELECT * FROM facilities WHERE hospital=? OR ?',(branch,bool(user.get('central'))))]
                         result['region']=lifecycle.overview(db,result['equipment'],primary,branch,connect,user)
@@ -587,8 +606,13 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     result['file'] = manager.make()
                 with closing(connect(path)) as db, db:
                     db.execute('BEGIN IMMEDIATE')
+                    context=regional_review.check(db,route,data,user,primary,branch)
                     if route in HOSPITAL_ROUTES:
-                        if route=='/api/closure-code':
+                        if route in regional_review.ROUTES:
+                            regional_review.save(db,route,data,user,primary,branch)
+                        elif route in quality.ROUTES:
+                            quality.save(db,route,data,user)
+                        elif route=='/api/closure-code':
                             result['sms']=verification.issue(db,user,data.get('fault_ids'),env['relay.session'])
                         elif route=='/api/form-settings':
                             intake.configure(db,data)
@@ -664,6 +688,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             record(db, route, data, env['relay.user'])
                             target = audit_target(db,route,data)
                     if not result.get('duplicate') and not result.get('preview'):
+                        regional_review.follow(db,context,route,data,branch)
                         auth.audit(db, actor, audit_action(route, data), target)
                 if route in ('/api/supply','/api/lifecycle','/api/shipment','/api/import','/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None

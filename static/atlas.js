@@ -15,6 +15,11 @@ async function loadGovernment(){
     if($('#osm-window'))drawAtlas();
   }catch(e){target.textContent=e.message;}
 }
+// Keep the approval queue current without replacing a decision being entered.
+setInterval(()=>{
+  if(!document.hidden&&$('#government-view')&&$('#report-month')&&!$('#dialog').open&&
+      !$('#government-view details[open]')&&document.activeElement?.id!=='report-month')loadGovernment();
+},60000);
 async function officerPortal(){
   $('#gate').innerHTML=`<div class="officer-area"><div class="control-strip"><h2>Relay · ${esc(account.name)}</h2>${ent('officer-exit','Sign out')}</div>
     ${governancePage()}</div>`;
@@ -42,6 +47,7 @@ function governmentPanels(r){
     `<small>${esc(r.role?.level||data.hospital.name)} · ${esc(r.month)}</small>
     <p>Faults logged this month and restored within 48 hours. Pending cases still inside the target are excluded. A ≥ 95%, B ≥ 85%, C ≥ 70%, D below 70%.</p>`+
     table(monthlyFields,r.sites.map(h=>`<tr>${monthlyRow(h).map((v,i)=>`<td>${i===7?badge(v,v==='A'?'green':v==='D'?'coral':'blue'):esc(v)}</td>`).join('')}</tr>`),'No hospitals in scope'))+
+    reviewPanel(r)+
     (local&&isAdmin()||r.role?panel('Invoice approvals',local?ent('invoice','Submit invoice'):'',billsHTML(r)):'')+
     (manage?panel('Regional officers',ent('officer','Add officer'),r.officers.map(o=>`<p>${esc(o.name)} · ${esc(o.level)} · ${esc(o.district)} ${esc(o.block)} · ${o.enabled?'Active':'Disabled'}</p>`).join('')||
       '<p>Create dedicated accounts for block, district and state approvals.</p>'):'');

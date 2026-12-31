@@ -49,7 +49,7 @@ function focusBlock(){
     <div class="focus-copy"><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
       isAdmin()&&top?.risk.score?`<button class="link-btn" data-detail="${top.id}">Highest review score · ${esc(top.name)} (${top.risk.score}/100) ${icon('arrow')}</button>`:''}</div>
-    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
+    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${ctl('tv','TV mode')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
 }
 function setDashboard(){
   const v=$('#view');
@@ -209,7 +209,8 @@ function taskExtras(f){
   const ready=pendingReview(f);
   const attachments=f.photos.map(p=>downloadFile(p.id,'Photo · '+p.stamp)).join(' ');
   const parts=f.parts.map(p=>`<p>${-p.delta} × ${esc(p.sku+' · '+p.name)} · ${esc(p.operator)}</p>`).join('');
-  return recommendation(f)+(canWrite()&&!f.closed&&!pendingReview(f)?hospitalAction('new-work','New work order',f.id):'')+repairActions(f)+attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
+  const c=caseFor(f);
+  return ctl('timeline','Track repair',f.id)+(c?badge('Regional review · '+c.stage,c.stage==='Approved'?'green':'amber'):'')+recommendation(f)+(canWrite()&&!f.closed&&!pendingReview(f)?hospitalAction('new-work','New work order',f.id):'')+repairActions(f)+attachments+parts+reviewNotes(f)+(canWrite()&&!f.closed?`<div class="tile-actions">
     ${ready?(isAdmin()?command('approve','Review & approve',f.id)+command('reject','Return',f.id):'Awaiting admin approval'):
     command('move','Move',f.id)+command('issue','Use parts',f.id)+
     (isAdmin()?data.shop.strict?'':command('approve','Restore',f.id):command('sign','Sign off',f.id))}</div>`:'');
@@ -224,6 +225,8 @@ function signForm(f){
     'Submit for review','signoff',v=>({fault_id:f.id,summary:v.summary,work:!!v.work,checks:!!v.checks,records:!!v.records}));
 }
 function approveForm(f){
+  const c=caseFor(f);
+  if(c&&c.stage!=='Approved')return notify(c.stage==='Rejected'?'Return this repair for correction.':'Complete regional review in Approvals first.');
   if(!approveReady(f))return notify('Technician sign-off and admin approval are required.');
   const review=pendingReview(f);
   workflow('Approve repair · #'+f.id,`<p>${esc(devices.get(f.equipment_id).name)} · ${esc(f.description)}</p>

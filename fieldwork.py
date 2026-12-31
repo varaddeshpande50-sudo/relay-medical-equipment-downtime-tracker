@@ -62,6 +62,8 @@ def custody(db,d,uid):
         raise ValueError('Choose a gate pass or replacement.')
     key=open_fault(db,d.get('fault_id'))
     last=planning.last_move(db,key)
+    if kind=='Gate pass':
+        operations.block_dispatch(db,key)
     if kind=='Gate pass' and last and last['kind']=='Checkout':
         raise ValueError('Return the device before external dispatch.')
     reference=text(d.get('reference'),100)

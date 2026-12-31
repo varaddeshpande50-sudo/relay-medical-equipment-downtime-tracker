@@ -63,7 +63,7 @@ def mount(root, primary, connect, initialize, factory, manager):
             return [b'{"error":"Hospital unavailable."}']
         with lock:
             if code not in apps:
-                initialize(path,False)
+                initialize(path,False,primary=primary,branch=code)
                 apps[code]=factory(path,backups.Backups(path,manager.folder.parent))
         request=dict(env,PATH_INFO=match[2])
         request.update({'relay.branch':code,'relay.name':row[0],'relay.primary':primary})

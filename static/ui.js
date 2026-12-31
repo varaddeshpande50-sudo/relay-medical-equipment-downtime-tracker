@@ -20,6 +20,8 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  quality:['Quality & loans','Quality & loans','Review repeat faults, audit equipment and manage emergency loans.'],
+  fleet:['Saved views','Fleet views','Combine filters and save the current overview layout for this browser.'],
   desk:['Service desk','Service desk','Manage complaints, off-site repairs and replacement units.'],
   field:['Field tools','Mobile workspace','Capture field reports and manage offline sync.'],
   usage:['Utilisation','Usage and idle time','Log daily activity without patient information.'],
@@ -211,13 +213,14 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  const extra={desk:serviceDesk,usage:usagePage,field:fieldTools,procurement:procurementPage,governance:governancePage,atlas:atlasPage,builder:reportPage,command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
+  const extra={quality:qualityPage,fleet:fleetPanel,desk:serviceDesk,usage:usagePage,field:fieldTools,procurement:procurementPage,governance:governancePage,atlas:atlasPage,builder:reportPage,command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
   $('#view').innerHTML=extra[name]?extra[name]():name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?causeReport()+insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview'){
     setDashboard();
     if($('#trend-day'))bindTrend(data.daily);
     bindBreakdown();
   }
+  if(name==='fleet')bindFleet();
   if(name==='command')updateCommand();
   if(name==='governance')loadGovernment();
   if(name==='builder')drawReport();
@@ -247,6 +250,7 @@ async function refresh(quiet=false){
       document.body.classList.toggle('compact',preference('compact',false)===true);
     }
     checkFieldAlerts();
+    if($('#relay-screen')?.isConnected)paintScreen(0);
     if(quiet){renderLiveStatus();updateInbox();} else render();
     if(data.country&&!recallData&&!recallLoading)loadRecalls();
   }catch(e){if(ticket===requestNumber){$('#error').textContent=`${e.message} Refresh to try again.`;$('#error').hidden=false;}}
@@ -343,7 +347,7 @@ function form(action, chosen){
     fields=`<label>${repair?'Open fault report':'Equipment'}<select name="${repair?'fault_id':'equipment_id'}">${opts}</select></label>`+
       (repair?'<input type="hidden" name="kind" value="progress"><small>Record progress here. To finish, open Tasks and sign off or review the repair.</small>':'')+
       `<label>${repair?'Update time':'Out of service since'} (clinic local time)<input type="datetime-local" name="timestamp" value="${now}" required></label>`+
-      (repair?costInput():priorityField()+ownerField()+causeField())+noteField(repair?'What was done?':'What is wrong with it?')+
+      (repair?costInput():priorityField()+ownerField()+causeField())+noteField(repair?'What was done?':'What is wrong with it?')+(repair?'':voicePanel())+
       fileField('photo','Equipment photo (optional)')+'<small>Exclude people and patient information. Offline drafts are stored on this device.</small>';
   }
   modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button>${action==='equipment'?'':'<button class="secondary" type="submit" value="draft">Save offline</button>'}</div></form>`);
@@ -352,7 +356,7 @@ function detail(id){
   const d=devices.get(id), faults=data.faults.filter(f=>f.equipment_id===id);
   const identity=[d.manufacturer,d.model].filter(Boolean).join(' ')+(d.serial_number?` · SN ${d.serial_number}`:'');
   const recallHits=recallData?.devices.find(x=>x.id===id)?.matches.filter(m=>!m.review&&m.level!=='type').length||0;
-  modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
+  modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])} ${d.loan?badge('On loan #'+d.loan,'amber'):''}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
     ${assetPassport(d)}${registerActions(d)}${d.retired_at?"":receiptRow(d)}${healthPanel(d)}${historyBlock(d)}${reliabilityBlock(d)}
@@ -419,6 +423,6 @@ startRelay();
 setInterval(()=>{
   if(!account||['Vendor','Officer'].includes(account.role)||!navigator.onLine)return;
   if(document.hidden&&!preference('alerts-enabled',false))return;
-  const busy=document.hidden||editGrid||$('#dialog').open||['guide','recalls','command','register','builder','atlas','usage','governance','desk'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  const busy=document.hidden||editGrid||$('#dialog').open||['fleet','guide','recalls','command','register','builder','atlas','usage','governance','desk'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);
