@@ -73,6 +73,16 @@ class Regional(Base):
         self.assertEqual(result['region']['events'][0]['stage'],'Accepted')
         self.assertFalse(result['equipment'][0]['manuals'])
 
+    def test_cancel_and_rejection_preserve_readiness(self):
+        self.step('Checklist',checks=CHECKS)
+        self.step('Proposed',staff=self.tech)
+        self.step('Rejected')
+        self.admin.call('branch',dict(name='West'),201)
+        self.admin.call('shipment',dict(action='request',destination=1,equipment_id=1,reference='T'),201)
+        self.admin.call('shipment',dict(action='cancel',id=1),201)
+        self.step('Installed',file=PROOF,staff=self.tech)
+        self.assertEqual(self.admin.call('dashboard')['region']['events'][0]['stage'],'Installed')
+
     def test_committee_auction_and_disposal(self):
         self.step('Proposed',staff=self.tech)
         self.step('Disposed',400,file=PROOF)

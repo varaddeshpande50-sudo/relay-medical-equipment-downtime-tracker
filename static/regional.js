@@ -3,19 +3,26 @@
 const regionButton=(key,title,id='',cls='secondary small')=>`<button type="button" class="${cls}" data-region="${key}" data-key="${id}">${title}</button>`;
 const departmentOf=d=>d.profile.department||d.location;
 const regionEvents=id=>data.region.events.filter(e=>e.equipment_id===id);
-const phaseOf=id=>regionEvents(id).find(e=>e.stage!=='Department')?.stage||'Registered';
+function phaseOf(id){
+  const list=regionEvents(id).filter(e=>e.stage!=='Department');
+  for(let i=0;i<list.length;i++){
+    if(['Rejected','Cancelled'].includes(list[i].stage))i++;
+    else return list[i].stage;
+  }
+  return 'Registered';
+}
 const batchCheck=label=>`<label class="check-row"><input type="checkbox" required>${label}</label>`;
 const regionalSelect=(title,key,items)=>`<label>${title}<select name="${key}" required>${items}</select></label>`;
 const numbered=(title,key,value,min=1)=>inputField(title,key,'number',value,`min="${min}" required`);
 const priceField=(label,key)=>inputField(label,key,'number','','min="0" step=".01" required');
 
 function assetPassport(d){
-  const events=regionEvents(d.id);
+  const events=regionEvents(d.id).filter(e=>e.document);
   return `<div class="passport"><small>Digital passport</small><h3>${esc(data.hospital.name)} · ${esc(departmentOf(d))}</h3>
     <p>${esc(data.region.district)} · ${esc(d.asset_tag)} · ${badge(phaseOf(d.id),'green')}</p>
     <p><span>Purchase cost</span> ${d.profile.paid==null?'—':rupees(d.profile.paid)} · <span>Lifetime repairs</span> ${rupees(d.lifetime_paise)}</p>
     ${!d.retired_at?stageButtons(d):''}</div>
-    ${events.length?'<h3>Lifecycle history</h3>'+events.map(eventRow).join(''):''}`;
+    ${events.length?'<h3>Lifecycle documents</h3>'+events.map(r=>downloadFile(r.document,esc(r.stage+' · '+r.stamp))).join('<br>'):''}`;
 }
 function eventRow(r){
   return `<div class="work-note"><b>${esc(r.stage)}</b> · ${esc(r.author)} · ${esc(r.stamp)}<p>${esc(r.note)}</p>
@@ -92,9 +99,9 @@ function deadlinePanel(w,vendor){
   const action=!t.steps[0].done?'acknowledge':!t.steps[1].done?'attend':'';
   const labels={ack:'Acknowledge',attend:'Attend',resolve:'Resolve'};
   return `<div class="deadline"><b>${esc(t.title)}</b>
-    ${t.steps.map(s=>`<p title="${esc(s.due)}"><span>${labels[s.key]}</span>
+    ${t.steps.map(s=>`<p><span><span>${labels[s.key]}</span><br><small>${esc(s.due.replace('T',' '))}</small></span>
       <strong class="${s.seconds<0?'breached':''}" ${!s.done?'data-until="'+(Date.now()+1000*s.seconds)+'"':''}>${s.done?esc(s.done)+(s.seconds<0?' !':' ✓'):clockText(s.seconds)}</strong></p>`).join('')}
-    ${t.active?badge('SLA breach','coral'):''}
+    ${t.breach?badge(t.active?'SLA breach':'Late milestone','coral'):''}
     ${canAct&&action?hospitalAction(action,action==='attend'?'Record attendance':'Acknowledge',w.id):''}
     ${t.proposed?`<p>${badge(t.decision||'Proposed penalty','amber')} ${rupees(t.amount??t.proposed)}</p>${esc(t.reason||'')}`:''}
     ${isAdmin()&&t.closed&&t.proposed&&!t.decision?regionButton('assess','Review penalty',w.id):''}</div>`;

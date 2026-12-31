@@ -2,6 +2,44 @@
 
 // Translate interface copy locally, without replacing form nodes or submitting translated values.
 const hindiCopy={
+  'Lifecycle documents':'जीवनचक्र दस्तावेज़','Late milestone':'विलंबित चरण','Live reminders':'ताज़ा अनुस्मारक','No personal notifications.':'कोई व्यक्तिगत सूचना नहीं।',
+  'Mark read':'पढ़ा चिह्नित करें','Mark unread':'अपठित चिह्नित करें','Snooze 1 hour':'एक घंटे के लिए टालें','Mention someone':'किसी का उल्लेख करें',
+  'Device name':'उपकरण का नाम','Unique asset tag':'विशिष्ट संपत्ति टैग','Clinic location':'क्लिनिक में स्थान','Receipt date (leave blank if unknown)':'प्राप्ति तिथि (अज्ञात हो तो खाली छोड़ें)',
+  'For recall checks':'रिकॉल जाँच के लिए','(from the device label, optional)':'(उपकरण के लेबल से, वैकल्पिक)',Manufacturer:'निर्माता',Optional:'वैकल्पिक',
+  'Open fault report':'खुली खराबी रिपोर्ट','Out of service since (clinic local time)':'सेवा बंद होने का समय (स्थानीय)','Update time (clinic local time)':'अपडेट का समय (स्थानीय)',
+  'What was done?':'क्या काम किया गया?','What is wrong with it?':'क्या खराबी है?','Equipment photo (optional)':'उपकरण का चित्र (वैकल्पिक)',
+  'Exclude people and patient information. Offline drafts are stored on this device.':'लोगों या मरीज़ों की जानकारी शामिल न करें। ऑफ़लाइन मसौदे इसी डिवाइस पर सहेजे जाते हैं।',
+  'Root cause':'मूल कारण',Unclassified:'अवर्गीकृत','Additional repair cost (₹, optional)':'अतिरिक्त मरम्मत खर्च (₹, वैकल्पिक)',
+  'Record progress here. To finish, open Tasks and sign off or review the repair.':'प्रगति यहाँ दर्ज करें। पूरा करने के लिए कार्य खोलें और मरम्मत पर हस्ताक्षर या समीक्षा करें।',
+  'Enter only new costs. This amount is counted once for this update.':'केवल नया खर्च डालें। यह राशि इस अपडेट में एक बार जोड़ी जाएगी।',
+  'Assign technician':'तकनीशियन नियुक्त करें',Reassign:'फिर आवंटित करें','Change priority':'प्राथमिकता बदलें','Add repair update':'मरम्मत की प्रगति जोड़ें',
+  'Correct time':'समय सुधारें','Correct event time':'घटना का समय सुधारें','Reason for correction':'सुधार का कारण','Save correction':'सुधार सहेजें',
+  'Fault reported':'खराबी दर्ज','Repair update':'मरम्मत अपडेट',Restored:'बहाल',Report:'रिपोर्ट',Repair:'मरम्मत',Locate:'ढूँढें',Working:'कार्यरत',Down:'बंद',
+  'Manage maintenance':'रखरखाव प्रबंधन','Log service':'सेवा दर्ज करें','Schedule service':'सेवा तय करें','Edit plan':'योजना बदलें','Maintenance PDF':'रखरखाव PDF','Device PDF':'उपकरण PDF',
+  'Device status board':'उपकरण स्थिति बोर्ड','Every device at a glance. Tap a device to see its history.':'इतिहास देखने के लिए उपकरण चुनें।',
+  'Working hours lost across all devices':'सभी उपकरणों के खोए हुए कार्य घंटे','Downtime by equipment':'उपकरण के अनुसार डाउनटाइम','Devices with the most lost working hours':'सबसे अधिक कार्य घंटे खोने वाले उपकरण',
+  'Fleet breakdown':'स्थिति का वितरण','Hospital activity':'अस्पताल की गतिविधि',Live:'लाइव',devices:'उपकरण','Live fleet status':'उपकरणों की वर्तमान स्थिति','Fleet overview':'उपकरण सारांश',
+  'My work today':'आज का मेरा काम','Turn on recall checks':'रिकॉल जाँच चालू करें','Enable India recall checks for your equipment.':'अपने उपकरणों के लिए भारत की रिकॉल जाँच सक्रिय करें।',
+  'Set up':'सेटअप','Avg. repair':'औसत मरम्मत','Edit equipment':'उपकरण संपादित करें',Retire:'सेवा से हटाएँ','Device timeline':'उपकरण का घटनाक्रम',
+  'All activity':'सभी गतिविधियाँ',Fault:'खराबी',Progress:'प्रगति',Service:'सेवा',Movement:'आवागमन',Handover:'हस्तांतरण','Part used':'प्रयुक्त पुर्ज़ा',
+  'Book':'आरक्षित करें','Move device':'उपकरण स्थानांतरित करें','Compare devices':'उपकरणों की तुलना','Clinic holidays':'क्लिनिक अवकाश','Add holiday':'अवकाश जोड़ें','Save holiday':'अवकाश सहेजें',
+  'Review failure patterns, device history and technician capacity.':'खराबी के रुझान, उपकरण इतिहास और तकनीशियनों की क्षमता देखें।',
+  'Issue work, coordinate vendors and review signed completions.':'कार्य जारी करें, विक्रेताओं से समन्वय और काम की समीक्षा करें।',
+  'Track repair spending and forecasts for the current financial year.':'चालू वित्त वर्ष के मरम्मत खर्च और अनुमान देखें।',
+  'Pass unfinished repairs to the next technician and confirm receipt.':'अधूरी मरम्मत अगले तकनीशियन को सौंपें और प्राप्ति की पुष्टि करें।',
+  'Review mentions, assignments and reminders.':'उल्लेख, कार्य आवंटन और अनुस्मारक देखें।',
+  'Compare quotes, approve requests and track deliveries.':'मूल्य प्रस्तावों की तुलना, अनुरोधों की स्वीकृति और डिलीवरी की स्थिति देखें।',
+  'Reserve equipment and schedule technician time.':'उपकरण आरक्षित करें और तकनीशियन का समय तय करें।',
+  'Find equipment by room or scan a label to record a move.':'कमरे के अनुसार उपकरण खोजें या स्थानांतरण के लिए लेबल स्कैन करें।',
+  'Review downtime, repair costs and department trends.':'डाउनटाइम, मरम्मत खर्च और विभागीय रुझान देखें।',
+  'Monitor stock levels and supplies used for each repair.':'स्टॉक और हर मरम्मत में उपयोग की गई सामग्री देखें।',
+  'Track upcoming dates, completed calibrations and certificates.':'आगामी तिथियाँ, पूर्ण अंशांकन और प्रमाणपत्र देखें।',
+  'Assign open faults, follow deadlines and record repair progress.':'खराबियाँ आवंटित करें, समय-सीमाएँ देखें और मरम्मत की प्रगति दर्ज करें।',
+  'Compare repair costs, recurring outages and upcoming renewals.':'मरम्मत खर्च, बार-बार आने वाली खराबियों और नवीनीकरण की तुलना करें।',
+  'Find a device, check its status, and review its fault history.':'उपकरण खोजें, उसकी स्थिति और खराबी का इतिहास देखें।',
+  'Review service dates, log completed work and schedule the next visit.':'सेवा तिथियाँ देखें, पूर्ण काम दर्ज करें और अगली तारीख तय करें।',
+  'Review fault reports and repair updates across the clinic.':'क्लिनिक की खराबी रिपोर्ट और मरम्मत की प्रगति देखें।',
+  'Find out if a recall affects your equipment.':'देखें कि किसी रिकॉल का आपके उपकरण पर असर है या नहीं।',
   'Welcome back':'फिर से स्वागत है','Sign in with an account added by your administrator.':'व्यवस्थापक द्वारा जोड़े गए खाते से साइन इन करें।',
   'Create your admin account':'अपना व्यवस्थापक खाता बनाएँ','Setup code':'सेटअप कोड','Your name':'आपका नाम','Create administrator':'व्यवस्थापक बनाएँ',
   'Use the one-time setup code printed in your Relay terminal.':'Relay टर्मिनल में दिखाया गया एक बार का सेटअप कोड डालें।','At least 12 characters':'कम से कम 12 अक्षर',
@@ -73,13 +111,18 @@ const hindiCopy={
   const translate=s=>{
     const key=s.trim();
     if(Object.hasOwn(hindiCopy,key))return s.replace(key,hindiCopy[key]);
+    if(/^\d+ of \d+ devices available$/.test(key))return key.replace(/^(\d+) of (\d+) devices available$/,'$2 में से $1 उपकरण उपलब्ध');
+    if(/^\d+ in repair · \d+ down$/.test(key))return key.replace('in repair','मरम्मत जारी').replace('down','बंद');
+    if(/^\d+ (overdue|days|critical overdue)$/.test(key))return key.replace('critical overdue','गंभीर विलंबित').replace('overdue','विलंबित').replace('days','दिन');
+    if(/^Last \d+ calendar days$/.test(key))return key.replace('Last','पिछले').replace('calendar days','दिन');
+    if(/^(Demo fleet|Local workspace) · Updated /.test(key))return key.replace('Demo fleet','नमूना उपकरण').replace('Local workspace','स्थानीय कार्यक्षेत्र').replace('Updated','अंतिम अपडेट');
     const m=key.match(/^(.*?)((?: · \d+| [↑↓]| · max 4 MiB| ▾))$/);
     return m&&Object.hasOwn(hindiCopy,m[1])?s.replace(m[1],hindiCopy[m[1]]):s;
   };
   function apply(root){
     if(root.nodeType===3){
       const parent=root.parentElement;
-      if(!parent||parent.closest('textarea,script,style,svg,#language,code,pre,.note,.asset,.work-note p,td:not(:has(.badge)),[translate=no]'))return;
+      if(!parent||parent.closest('textarea,script,style,svg,#language,code,pre,.note,.asset,.work-note p,.tile-name,.bar-name,.log-event p,.rank [data-scope],#saved-sheet option,[data-filter=department] option,td:not(:has(.badge)),[translate=no]'))return;
       const previous=original.get(root);
       const source=previous&&root.data===previous.result?previous.source:root.data;
       const result=hindi?translate(source):source;

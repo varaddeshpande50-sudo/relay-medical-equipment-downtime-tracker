@@ -137,7 +137,17 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('monitor-mode');});
-window.addEventListener('hashchange',()=>document.body.classList.remove('monitor-mode'));
+function labelScreen(){
+  const b=document.querySelector('[data-region=screen]');
+  if(b)b.textContent=document.body.classList.contains('monitor-mode')?'Exit full screen':'Full screen';
+}
+document.addEventListener('fullscreenchange',labelScreen);
+document.addEventListener('click',e=>{if(e.target.closest('[data-region=screen]'))labelScreen();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')labelScreen();});
+window.addEventListener('hashchange',()=>{
+  if(document.body.classList.contains('monitor-mode')&&document.fullscreenElement)document.exitFullscreen();
+  document.body.classList.remove('monitor-mode');
+});
 setInterval(()=>{if(!document.hidden&&document.activeElement?.id!=='district-picker')updateCommand();},15000);
 
 // Register filters, selection and column widths are scoped to the current user.
@@ -217,6 +227,7 @@ document.addEventListener('click',e=>{
       $('#dialog').close();render();
     };
   }
+  if(!['export','group'].includes(key))return;
   const rows=sheetRows().filter(r=>marked.has(r.id));
   if(key==='export')exportSheet(rows.length?rows:sheetRows());
   if(key==='group'){

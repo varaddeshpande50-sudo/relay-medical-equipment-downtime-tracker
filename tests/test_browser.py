@@ -183,6 +183,11 @@ window.addEventListener('load',async()=>{
    await wait(()=>find('#title').textContent==='उपकरण जीवनचक्र');
    click('[data-region=Checklist]');
    check(find('#workflow').querySelectorAll('input[type=checkbox]').length===4,'readiness');
+   find('#workflow [name=note]').value='Site check 1';
+   find('#workflow').querySelectorAll('input[type=checkbox]').forEach(c=>c.click());
+   find('#workflow').requestSubmit();
+   await wait(()=>find('#dialog .passport [data-region=Installed]'));
+   check(find('#history-kind [value=Lifecycle]'),'lifecycle history');
    close();
    click('#language');
    check(find('#title').textContent==='Equipment lifecycle','English restored');

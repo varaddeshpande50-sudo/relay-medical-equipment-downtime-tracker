@@ -62,6 +62,7 @@ function inboxPage(){
   const visible=alertsNow();
   const list=visible.concat(data.plan.alerts.filter(a=>a.wake&&a.wake>data.as_of));
   const reminders=[
+    ...data.hospital.orders.filter(w=>w.sla?.active).map(w=>`<a href="#assurance" class="secondary small"><span>SLA breach</span> · ${workNumber(w.id)} · ${esc(w.asset_tag)}</a>`),
     ...data.faults.filter(f=>f.overdue).map(f=>command('inspect','Critical report #'+f.id+' overdue',f.id)),
     ...data.equipment.filter(d=>calibrationDue(d)||needsService(d)).map(d=>`<button class="secondary small" data-detail="${d.id}">${esc(d.asset_tag)} · ${[calibrationDue(d)?'Calibration':'',needsService(d)?'Service':''].filter(Boolean).join(' & ')}</button>`),
     ...data.shop.parts.filter(stockLow).map(p=>`<a href="#supplies" class="secondary small">${esc(p.sku)} · low stock</a>`)
@@ -254,6 +255,7 @@ function logItems(d){
     f.parts.forEach(m=>put(m.stamp,'Part used',-m.delta+' × '+m.sku,f.id));
     data.plan.handovers.filter(h=>h.fault_id===f.id).forEach(h=>put(h.stamp,'Handover to '+h.sent_to,h.next_step,f.id));
   }
+  regionEvents(d.id).forEach(r=>put(r.stamp,'Lifecycle · '+r.stage,r.author+' · '+r.note));
   d.services.forEach(s=>put(s.completed_on,'Service',s.note));
   d.calibrations.filter(c=>c.completed).forEach(c=>put(c.completed,'Calibration',c.note||'Next due '+c.due));
   d.transfers.forEach(t=>put(t.stamp,t.kind,t.origin+' → '+t.destination+' · '+(t.custodian||(t.kind==='Return'?'Returned':'Location edit'))+' · '+t.operator));
@@ -267,7 +269,7 @@ function historyBlock(d){
     ${canWrite()&&!d.retired_at?op('book','Book',d.id)+op('transfer',d.transfers[0]?.kind==='Checkout'?'Return':'Move device',d.id):''}</div>
     ${d.transfers[0]?.custodian?`<p>Custodian · ${esc(d.transfers[0].custodian)}</p>`:''}
     <details class="history-log" open><summary>Device timeline · ${list.length}</summary>
-    <select id="history-kind" aria-label="Filter timeline"><option value="">All activity</option><option>Fault</option><option>Progress</option><option>Restored</option><option>Service</option><option>Calibration</option><option>Movement</option><option>Handover</option><option>Part used</option></select>
+    <select id="history-kind" aria-label="Filter timeline"><option value="">All activity</option><option>Fault</option><option>Progress</option><option>Restored</option><option>Service</option><option>Calibration</option><option>Movement</option><option value="Lifecycle">Lifecycle</option><option>Handover</option><option>Part used</option></select>
     <div id="time-items">${list.map(entryHTML).join('')||emptyState('No activity yet.')}</div></details></div>`;
 }
 function pairDialog(first){

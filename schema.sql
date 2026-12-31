@@ -316,6 +316,7 @@ CREATE TABLE IF NOT EXISTS asset_events (
     stage TEXT NOT NULL, note TEXT NOT NULL, actor INTEGER NOT NULL REFERENCES users,
     document INTEGER REFERENCES documents, stamp TEXT NOT NULL DEFAULT(datetime('now','localtime'))
 );
+CREATE INDEX IF NOT EXISTS event_history ON asset_events(equipment_id,id);
 CREATE TABLE IF NOT EXISTS forecasts (
     id INTEGER PRIMARY KEY, department TEXT NOT NULL, kind TEXT NOT NULL, volume INTEGER NOT NULL,
     capacity INTEGER NOT NULL, growth INTEGER NOT NULL, actor INTEGER REFERENCES users,

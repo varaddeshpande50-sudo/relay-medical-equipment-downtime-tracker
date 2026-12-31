@@ -32,6 +32,9 @@ function initNav(){
     group.ontoggle=()=>remember('group-'+group.dataset.group,group.open);
   });
   nav.scrollTop=scroll;
+  const breaches=data.hospital.orders.filter(w=>w.sla?.active).length;
+  if(breaches)nav.querySelector('a[href="#assurance"]').insertAdjacentHTML('beforeend',
+    `<span class="nav-count" title="SLA breach">${breaches}</span>`);
   updateInbox();
   $('#quick').innerHTML=view()==='overview'?`<button class="primary" data-quick="scan">${icon('device')}Scan</button>`+
     (canWrite()?button('fault','Report','alert',false)+button('repair','Repair','tool',false)+

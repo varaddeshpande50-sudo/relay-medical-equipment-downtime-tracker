@@ -47,7 +47,8 @@ def milestone(db,row,user,action):
             raise ValueError('Record acknowledgement and attendance first.')
         return
     permitted=user['role']=='Vendor' if row['vendor'] else user['role']=='Technician'
-    if not permitted or not clock or (action=='acknowledge')!=bool(not clock['acknowledged']) or clock['attended']:
+    expected='attend' if clock and clock['acknowledged'] else 'acknowledge'
+    if not permitted or not clock or action!=expected or clock['attended']:
         raise ValueError('This milestone is unavailable.')
     column='acknowledged' if action=='acknowledge' else 'attended'
     db.execute(f"UPDATE clocks SET {column}=datetime('now','localtime') WHERE work_id=?",(row['id'],))

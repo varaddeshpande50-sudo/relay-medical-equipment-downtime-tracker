@@ -31,8 +31,15 @@ def district(db):
 
 
 def stage(db,key):
-    row=db.execute("SELECT stage FROM asset_events WHERE equipment_id=? AND stage!='Department' ORDER BY id DESC LIMIT 1",(key,)).fetchone()
-    return row[0] if row else ''
+    # Rejected proposals and cancelled shipments preserve the previous commissioning state.
+    steps=db.execute("""SELECT stage FROM asset_events WHERE equipment_id=? AND stage!='Department'
+        ORDER BY id DESC""",(key,))
+    for row in steps:
+        if row[0] in ('Rejected','Cancelled'):
+            next(steps,None)
+        else:
+            return row[0]
+    return ''
 
 
 def log(db,key,step,note,actor,doc=None):
