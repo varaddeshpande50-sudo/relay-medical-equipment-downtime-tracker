@@ -1,6 +1,5 @@
 """Local, advisory financial reviews. Monetary values are integer paise."""
 from collections import defaultdict
-from contextlib import closing
 from datetime import date,datetime
 import hashlib
 import json
@@ -8,6 +7,7 @@ import re
 import sqlite3
 from statistics import median
 
+import hospitals
 import operations
 from assurance import one,stamp
 from dispatch import parse_cost
@@ -62,7 +62,7 @@ def signals(db,primary,branch,connect):
     def add(rule,ids,description):
         token=hashlib.sha256(json.dumps([rule,ids,description]).encode()).hexdigest()
         alerts.append(dict(id=token,rule=rule,details=description))
-    with closing(connect(primary)) as book:
+    with hospitals.primary_reader(db,primary,branch,connect) as book:
         for row in book.execute("""SELECT id,supplier,reference,amount,source FROM invoices
              WHERE hospital=? AND stage!='Rejected' ORDER BY id""",(branch,)):
             key=tuple(''.join(c for c in row[field].casefold() if c.isalnum()) for field in ('supplier','reference'))

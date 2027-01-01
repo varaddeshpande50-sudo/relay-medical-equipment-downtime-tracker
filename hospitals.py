@@ -1,11 +1,17 @@
 """One database, session namespace, recall cache and backup destination per hospital."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 import re
 import threading
 
 import auth
 import backups
 from workshop import text
+
+
+def primary_reader(db, primary, branch, connect):
+    # Opening another reader of the same DB while a writer waits to commit
+    # would block both requests. Reuse the primary snapshot when already local.
+    return closing(connect(primary)) if branch else nullcontext(db)
 
 
 def database(primary, code):

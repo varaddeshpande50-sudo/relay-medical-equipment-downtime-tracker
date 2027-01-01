@@ -569,7 +569,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                         result['field']=fieldwork.summary(db)
                         result['intake']=intake.report(db)
                         result['field']['otp']=verification.required()
-                        with closing(connect(primary)) as book:
+                        with hospitals.primary_reader(db,primary,branch,connect) as book:
                             result['quality'].update(regional_review.local_book(book,branch,user))
                             result['field']['sites']=[dict(r) for r in book.execute(
                                 'SELECT * FROM facilities WHERE hospital=? OR ?',(branch,bool(user.get('central'))))]
@@ -582,7 +582,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             ladder=[dict(r) for r in db.execute('SELECT * FROM ladder ORDER BY level')],
                             budget=enterprise.budgets(db,datetime.now().date()))
                         if user.get('central'):
-                            with closing(connect(env.get('relay.primary',path))) as root:
+                            with hospitals.primary_reader(db,primary,branch,connect) as root:
                                 result['hospital']['directory']=hospitals.directory(root)
                         result['plan']['alerts']=[dict(row) for row in db.execute(
                             'SELECT * FROM alerts WHERE recipient=? ORDER BY id DESC',(env['relay.user']['id'],))]
@@ -688,7 +688,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             fieldwork.save(db,route,data,user,record)
                         elif route in lifecycle.ACTIONS:
                             if route=='/api/district':
-                                with closing(connect(primary)) as book:
+                                with hospitals.primary_reader(db,primary,branch,connect) as book:
                                     if book.execute('SELECT 1 FROM facilities WHERE hospital=?',(branch,)).fetchone():
                                         raise ValueError('The Super Admin updates enrolled locations in Facilities.')
                             lifecycle.save(db,route,data,user,primary,branch)

@@ -1,5 +1,4 @@
 """Hospital-specific equipment lifecycle and shared custody register."""
-from contextlib import closing
 import json
 import math
 import sqlite3
@@ -187,7 +186,7 @@ def overview(db,devices,primary,branch,connect,user):
         forecasts.append(dict(r,required=required,stock=len(stock),ready=ready,gap=max(0,required-ready)))
     moves=[]
     if user['role']=='Admin':
-        with closing(connect(primary)) as root:
+        with hospitals.primary_reader(db,primary,branch,connect) as root:
             names={r['id']:r['name'] for r in hospitals.directory(root)}
             for r in root.execute("""SELECT * FROM consignments WHERE origin=? OR
                     (destination=? AND state IN ('Dispatched','Received')) ORDER BY id DESC""",(branch,branch)):

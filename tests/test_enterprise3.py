@@ -147,6 +147,24 @@ class Enterprise3(Base):
             self.a('ask',dict(question,confirm=True,preview=result['preview']))
             cloud.assert_called_once_with(dict(intent='down',hours=24,total=1,sites=2,hospitals_with_matches=1))
 
+    def test_dashboard_uses_single_primary_snapshot(self):
+        import app
+        import sqlite3
+        readers=[]
+        def reader(path):
+            for connection in readers:
+                try:
+                    active=connection.in_transaction
+                except sqlite3.ProgrammingError:  # already closed
+                    continue
+                self.assertFalse(active, 'Reopening the primary DB can block a pending writer')
+            db=connect(path)
+            readers.append(db)
+            return db
+        with patch.object(app,'connect',reader):
+            self.assertEqual(len(self.a('dashboard')['equipment']),1)
+        self.assertTrue(readers)
+
     def test_building_and_capital(self):
         self.a('room',dict(name='ICU',floor='G',x=1,y=2),201)
         self.a('building',dict(floor='G',building='Wing A',level=0),201)
