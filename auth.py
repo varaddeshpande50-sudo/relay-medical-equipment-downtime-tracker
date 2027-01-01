@@ -11,9 +11,21 @@ import sqlite3
 import time
 
 ADMIN_ONLY = {'/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
-              '/api/settings', '/api/notices/delete'}
+              '/api/import', '/api/targets', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
+REMEMBER_SECONDS = 7 * 24 * 3600
+CLIENT_ID = r'\d+-[a-z0-9]+\.apps\.googleusercontent\.com'
+
+
+def load_google_client(folder):
+    """Use the client ID saved by setup_google.py unless the environment already sets one."""
+    try:
+        saved = (folder/'google-client-id.txt').read_text('utf-8').strip()
+    except (OSError, UnicodeError):
+        return
+    if re.fullmatch(CLIENT_ID, saved):
+        os.environ.setdefault('RELAY_GOOGLE_CLIENT_ID', saved)
 
 
 def digest(value):
@@ -78,9 +90,9 @@ def google_identity(credential, client, nonce):
         from google.oauth2.id_token import verify_oauth2_token
         from google.auth.transport.requests import Request
     except ImportError:
-        raise ValueError('Install requirements.txt to use Google sign-in.') from None
+        raise ValueError('Google sign-in is not fully installed. Run Setup Google Login on the Relay computer.') from None
     try:
-        claims = verify_oauth2_token(credential, Request(), client)
+        claims = verify_oauth2_token(credential, Request(), client, clock_skew_in_seconds=10)
     except Exception:
         raise ValueError('Google verification failed. Refresh and try again.') from None
     email = email_address(claims.get('email'))
@@ -92,6 +104,19 @@ def google_identity(credential, client, nonce):
 
 def public_user(user):
     return {k:user[k] for k in ('id','name','email','role')}
+
+
+def change_password(db, user, token, data):
+    if user['password']:
+        given = data.get('current')
+        if not isinstance(given, str) or not 12 <= len(given) <= 256 or not secrets.compare_digest(
+                user['password'], password_hash(given, user['password'].split(':')[0])):
+            raise ValueError('Your current password is not correct.')
+    if data.get('password') == data.get('current'):
+        raise ValueError('Choose a password different from the current one.')
+    db.execute('UPDATE users SET password=? WHERE id=?', (password_hash(data.get('password')), user['id']))
+    db.execute('DELETE FROM sessions WHERE user_id=? AND token_hash<>?', (user['id'], token))
+    audit(db, user['id'], 'Changed own password')
 
 
 def session_user(db, token_hash):
@@ -163,7 +188,8 @@ def protect(app, path, connect, setup_code, https_host=None):
             return reply('403 Forbidden',error='Reopen Relay and retry.')
         if not route.startswith('/api/'):
             def static_start(status, response):
-                start(status,response+headers[1:])
+                page = [('Referrer-Policy','no-referrer-when-downgrade')] if client and route=='/' else []
+                start(status,response+headers[1:]+page)
             return app(env, static_start)
         now = int(time.time())
         cookies = SimpleCookie()
@@ -186,7 +212,7 @@ def protect(app, path, connect, setup_code, https_host=None):
                         key,nonce = secrets.token_urlsafe(24),secrets.token_urlsafe(24)
                         challenges[key]=(nonce,now+600)
                         cookie('relay_login',key,600)
-                    return reply('200 OK',user=public_user(user) if user else None,
+                    return reply('200 OK',user=dict(public_user(user),has_password=bool(user['password'])) if user else None,
                                  setup=not db.execute('SELECT 1 FROM users').fetchone(),
                                  client=client, nonce=nonce)
                 if route=='/api/sign-in' and method=='POST':
@@ -226,18 +252,32 @@ def protect(app, path, connect, setup_code, https_host=None):
                         saved = row['password'] if row and row['password'] else dummy
                         candidate = password_hash(data.get('password'),saved.split(':')[0])
                         valid = secrets.compare_digest(saved,candidate) and row and row['password']
+                    if sub and not valid:
+                        problem = 'is linked to a different Google account' if row else 'has not been added to Relay'
+                        return reply('401 Unauthorized',error=f'{email} {problem}. Ask your administrator.')
                     if not valid:
                         return reply('401 Unauthorized',error='Sign-in failed. Check your details or contact the admin.')
                     failures.pop()
                     raw = secrets.token_urlsafe(32)
+                    lasts = REMEMBER_SECONDS if data.get('remember') is True else SESSION_SECONDS
                     db.execute('DELETE FROM sessions WHERE expires<=? OR token_hash=?',(now,token))
-                    db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(raw),row['id'],now+SESSION_SECONDS))
+                    db.execute('INSERT INTO sessions VALUES(?,?,?)',(digest(raw),row['id'],now+lasts))
                     audit(db,row['id'],'Signed in','Google' if sub else 'Password')
-                    cookie('relay',raw,SESSION_SECONDS)
+                    cookie('relay',raw,lasts)
                     db.commit()
                     return reply('200 OK',user=public_user(row))
                 if not user:
                     return reply('401 Unauthorized',error='Sign in to Relay.')
+                if route=='/api/password' and method=='POST':
+                    while failures and now-failures[0]>=60:
+                        failures.popleft()
+                    if len(failures)>=10:
+                        return reply('429 Too Many Requests',error='Try again in one minute.')
+                    failures.append(now)
+                    change_password(db,user,token,read_json(env))
+                    failures.pop()
+                    db.commit()
+                    return reply('200 OK',saved=True)
                 if route=='/api/logout' and method=='POST':
                     db.execute('DELETE FROM sessions WHERE token_hash=?',(token,))
                     audit(db,user['id'],'Signed out')

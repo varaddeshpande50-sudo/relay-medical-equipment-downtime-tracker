@@ -11,6 +11,7 @@ import backups
 import jobs
 import dispatch
 import clinic
+import compliance
 import csv
 import io
 import json
@@ -35,6 +36,13 @@ STATIC = {
     '/studio.js': ('studio.js','text/javascript'),
     '/field.js': ('field.js','text/javascript'),
     '/studio.css': ('studio.css','text/css'),
+    '/language.js': ('language.js','text/javascript'),
+    '/helpers.js': ('helpers.js','text/javascript'),
+    '/art.js': ('art.js','text/javascript'),
+    '/equipment3d.js': ('equipment3d.js','text/javascript'),
+    '/three.module.min.js': ('three.module.min.js','text/javascript'),
+    '/welcome.css': ('welcome.css','text/css'),
+    '/welcome.js': ('welcome.js','text/javascript'),
     '/': ('index.html', 'text/html'),
     '/style.css': ('style.css', 'text/css'),
     '/access.js': ('access.js', 'text/javascript'),
@@ -44,6 +52,7 @@ STATIC = {
     '/dashboard.js': ('dashboard.js', 'text/javascript'),
     '/dashboard.css': ('dashboard.css', 'text/css'),
     '/equipment.js': ('equipment.js', 'text/javascript'),
+    '/compliance.js': ('compliance.js', 'text/javascript'),
     '/ui.js': ('ui.js', 'text/javascript'),
     '/recalls.js': ('recalls.js', 'text/javascript'),
     '/status.js': ('status.js', 'text/javascript'),
@@ -51,7 +60,7 @@ STATIC = {
 DEVICE_DETAILS = ('manufacturer', 'model', 'serial_number')
 POST_ROUTES = tuple('/api/'+name for name in workshop.ACTIONS) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
-               '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
+               '/api/import', '/api/verify', '/api/idle', '/api/waiting', '/api/targets', '/api/equipment/details', '/api/notices', '/api/notices/delete',
                '/api/recall-reviews', '/api/maintenance', '/api/restore', '/api/holidays',
                '/api/equipment/edit', '/api/retire', '/api/team', '/api/mobile-pass', '/api/priority')
 
@@ -127,6 +136,7 @@ def dashboard(db, days, now):
     for f in faults:
         if not f['closed'] and f['stage']!='New':
             in_repair.add(f['equipment_id'])
+    checks = compliance.enrich(db,devices,faults,rules,beginning,now)
     daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
     capacity = working_minutes([(beginning,now)],beginning,now,shifts,holidays=holidays)
     retired = []
@@ -146,14 +156,13 @@ def dashboard(db, days, now):
     devices = [d for d in devices if not d['retired_at']]
     events.sort(key=lambda e: (e['stamp'], e['sequence'], e['fault']), reverse=True)
     origin = db.execute("SELECT value FROM workspace_info WHERE key='initial_records'").fetchone()
-    country = db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone()
     counts = Counter(d['status'] for d in devices)
     return dict(equipment=devices, retired=retired, holidays=closures, shop=shop, departments=groups,
                 counts=dict(available=counts['Available'], down=counts['Out of service'],
                             repair=counts['In repair'],unavailable=counts['Out of service']+counts['In repair']), faults=faults, events=events, days=days,
                 daily=[dict(date=day.isoformat(), minutes=value) for day, value in daily.items()],
                 initial_records=origin[0] if origin else 'unknown',
-                country=country[0] if country else None,
+                compliance=checks,
                 as_of=now.isoformat(timespec='minutes'), beginning=beginning.date().isoformat(),
                 technicians=staff, escalation=rules,
                 schedule=dict(week=week, days=list(parse_week(week)), versions=changes, baseline=clinic.baseline(db),
@@ -204,6 +213,18 @@ def event_time(data):
     return stamp.isoformat(timespec='minutes')
 
 
+def add_device(db, data):
+    values = (field(data, 'asset_tag', 30), field(data, 'name', 80), field(data, 'location', 80),
+              *(recalls.text(data, key, 80) for key in DEVICE_DETAILS))
+    try:
+        device = db.execute('''INSERT INTO equipment(asset_tag,name,location,manufacturer,model,serial_number)
+                               VALUES(?,?,?,?,?,?)''', values).lastrowid
+    except sqlite3.IntegrityError:
+        raise ValueError('That asset tag already exists.') from None
+    compliance.added(db, device)
+    return device
+
+
 def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
@@ -211,6 +232,16 @@ def record(db, route, data, user):
         return workshop.change(db,route[5:],data,user)
     if route in ('/api/maintenance','/api/faults','/api/recall-reviews'):
         operations.active(db,data.get('equipment_id'))
+    if route == '/api/import':
+        return compliance.import_devices(db, data, lambda row: add_device(db, row))
+    if route == '/api/verify':
+        return compliance.verify(db, data, user['id'])
+    if route == '/api/idle':
+        return compliance.set_idle(db, data)
+    if route == '/api/waiting':
+        return compliance.set_waiting(db, data)
+    if route == '/api/targets':
+        return compliance.save_targets(db, data)
     if route == '/api/cost':
         return dispatch.revise_cost(db, data)
     if route == '/api/assign':
@@ -251,15 +282,9 @@ def record(db, route, data, user):
         correct_time(db, data, event_time(data), field(data, 'reason', 500))
         return
     if route == '/api/equipment':
-        values = (field(data, 'asset_tag', 30), field(data, 'name', 80), field(data, 'location', 80),
-                  *(recalls.text(data, key, 80) for key in DEVICE_DETAILS))
-        try:
-            db.execute('''INSERT INTO equipment(asset_tag,name,location,manufacturer,model,serial_number)
-                          VALUES(?,?,?,?,?,?)''', values)
-        except sqlite3.IntegrityError:
-            raise ValueError('That asset tag already exists.') from None
+        add_device(db, data)
         return
-    handlers = {'/api/settings': recalls.save_country, '/api/equipment/details': recalls.save_details,
+    handlers = {'/api/equipment/details': recalls.save_details,
                 '/api/notices': recalls.save_notice, '/api/notices/delete': recalls.delete_notice}
     if route in handlers:
         handlers[route](db, data)
@@ -312,7 +337,9 @@ AUDIT_ACTIONS = {
     '/api/equipment/details': 'Updated equipment identification', '/api/retire': 'Retired equipment',
     '/api/faults': 'Reported fault', '/api/priority': 'Changed priority',
     '/api/repairs': 'Recorded repair', '/api/restore': 'Restored device',
-    '/api/corrections': 'Corrected event time', '/api/settings': 'Changed recall region',
+    '/api/corrections': 'Corrected event time', '/api/import': 'Imported equipment',
+    '/api/verify': 'Verified record', '/api/idle': 'Changed idle status', '/api/waiting': 'Changed waiting reason',
+    '/api/targets': 'Changed repair targets',
     '/api/recall-reviews': 'Reviewed recall', '/api/notices': 'Added notice',
     '/api/notices/delete': 'Deleted notice', '/api/schedule': 'Changed clinic schedule',
     '/api/mobile-pass': 'Issued phone PIN',
@@ -335,11 +362,16 @@ def audit_action(route, data):
 
 def audit_target(db,route,data):
     parts = []
-    if route in ('/api/equipment','/api/notices'):
+    if route=='/api/equipment':
+        # The tag is unique. last_insert_rowid() would point at the verification record.
+        parts.append('#'+str(db.execute('SELECT id FROM equipment WHERE asset_tag=?',(data['asset_tag'].strip(),)).fetchone()[0]))
+    if route=='/api/notices':
         parts.append('#'+str(db.execute('SELECT last_insert_rowid()').fetchone()[0]))
+    if route=='/api/import':
+        parts.append(f"{len(data['rows'])} devices")
     for key in ('equipment_id','fault_id','fault_ids','asset_tag','name','location','priority','kind',
                 'stage','sku','part_id','quantity','solo','due','department','review_id','repair_id','previous_paise','owner','hours','email','vendor','contract','warranty_end','contract_end','cost','effective_on',
-                'source_key','decision','day','country','due_on','completed_on','timestamp','id'):
+                'source_key','decision','day','idle','waiting_for','High','Normal','Low','due_on','completed_on','timestamp','id'):
         if key in data:
             parts.append(f'{key}={data[key]}')
     if route=='/api/bulk-assign':
@@ -477,7 +509,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                             target = audit_target(db,route,data)
                     if not result.get('duplicate'):
                         auth.audit(db, actor, audit_action(route, data), target)
-                if route in ('/api/equipment','/api/equipment/edit','/api/equipment/details','/api/retire'):
+                if route in ('/api/equipment','/api/import','/api/equipment/edit','/api/equipment/details','/api/retire'):
                     cache.summary = None
                 status, body = '201 Created', json.dumps(result).encode()
             else:
@@ -520,6 +552,7 @@ if __name__ == '__main__':
             parser.error(f'Restore failed. Use a trusted Relay snapshot and a new --db path. {exc}')
         print(f'Recovered {counts} to {args.db}. Start Relay with --db "{args.db}" to inspect it.')
         raise SystemExit(0)
+    auth.load_google_client(ROOT / 'data')
     initialize(args.db, demo=not args.empty)
     setup = None
     with closing(connect(args.db)) as db:

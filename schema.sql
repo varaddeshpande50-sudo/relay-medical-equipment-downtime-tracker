@@ -197,3 +197,15 @@ CREATE TABLE IF NOT EXISTS offline_submissions (
     actor INTEGER NOT NULL REFERENCES users(id), reference TEXT NOT NULL,
     PRIMARY KEY (actor,reference)
 );
+
+-- Someone confirms that a device exists and its record is right.
+CREATE TABLE IF NOT EXISTS record_checks (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id),
+    added_on TEXT, verified_on TEXT, verified_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS idle_devices (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id), reason TEXT NOT NULL, since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fault_waits (
+    fault_id INTEGER PRIMARY KEY REFERENCES faults(id), reason TEXT NOT NULL
+);

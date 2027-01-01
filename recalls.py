@@ -17,7 +17,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 FDA_URL = 'https://api.fda.gov/device/enforcement.json'
-COUNTRIES = ('IN', 'US')
 NOTICE_SOURCES = ('CDSCO alert', 'Manufacturer notice (FSN)', 'Distributor notice',
                   'State health department', 'Other')
 CLASSES = ('Class I', 'Class II', 'Class III')
@@ -192,7 +191,6 @@ def entry_from_notice(n):
 
 def recall_report(db, cache, fresh=False, today=None):
     today = today or date.today()
-    country = (db.execute("SELECT value FROM workspace_info WHERE key='country'").fetchone() or [None])[0]
     devices = [dict(r) for r in db.execute('SELECT * FROM equipment WHERE retired_at IS NULL ORDER BY name, id')]
     notices = [dict(r) for r in db.execute('SELECT * FROM recall_notices ORDER BY issued_on DESC, id DESC')]
     reviews = {(r['source_key'], r['equipment_id']): dict(r) for r in db.execute('SELECT * FROM recall_reviews')}
@@ -241,7 +239,7 @@ def recall_report(db, cache, fresh=False, today=None):
                    possible=sum(m['level'] == 'type' for m in pending), affected=affected,
                    checked=sum(d['checkable'] for d in devices), total=len(devices))
     cache.summary = summary
-    return dict(country=country, devices=devices, notices=notices, feed=feed, summary=summary,
+    return dict(devices=devices, notices=notices, feed=feed, summary=summary,
                 online=not errors, partial=bool(errors) and len(errors) < len(jobs),
                 checked_at=datetime.now().isoformat(timespec='minutes'))
 
@@ -259,13 +257,6 @@ def text(data, key, limit, required=False):
         raise ValueError(f'Enter {label} (1–{limit} characters).' if required
                          else f'{label.capitalize()} must be at most {limit} characters.')
     return value.strip()
-
-
-def save_country(db, data):
-    country = data.get('country')
-    if country not in COUNTRIES:
-        raise ValueError('Choose India or USA.')
-    db.execute("INSERT OR REPLACE INTO workspace_info(key,value) VALUES('country',?)", (country,))
 
 
 def save_details(db, data):

@@ -25,35 +25,48 @@ Open [http://localhost:8765](http://localhost:8765). On Windows, use `py` for bo
 
 1. Enter the **first administrator setup code** printed in the terminal. Supply your name, email and a password of 12–256 characters. A database without users needs this step, even when it already contains equipment.
 2. Use **Account → Manage users → Add user** to approve each additional email and assign a role. Only the first account can be created from the sign-in page.
-3. Administrators can reset another user's password, change their role or disable their account. Saving access changes ends that user's sessions. Sessions expire after eight hours. Use **Account → Sign out** when leaving a shared computer.
+3. Administrators can reset another user's password, change their role or disable their account. Saving access changes ends that user's sessions. Sessions expire after eight hours, or after seven days when **Stay signed in** is ticked. Anyone can change their own password under **Account → Change my password**. An administrator who forgets theirs can double-click **Reset Password** on the Relay computer. Use **Account → Sign out** when leaving a shared computer.
 
 | Role | Access |
 | --- | --- |
 | Viewer | Read the dashboard, equipment history and recalls, download reports and request a phone PIN |
 | Technician | Viewer access plus technician assignment, repair costs, vendor and coverage edits, equipment edits, fault priority and repairs, service plans, time corrections, notices and recall reviews |
-| Admin | Technician access plus backup previews, manual snapshots, escalation settings, user management, the activity log, retirement, clinic hours, holidays, recall region and notice deletion |
+| Admin | Technician access plus backup previews, manual snapshots, escalation settings, user management, the activity log, retirement, clinic hours, holidays, repair targets, bulk import and notice deletion |
 
 **Account → Activity log** shows the latest 300 actions with names, emails, local times and affected records. Actions before the upgrade have no account attribution.
 
 Use fictional data for this local portfolio demo. Anyone with direct access to the database file can read or modify its contents. Keep the database private and never publish it to GitHub.
 
+### Landing page and Overview tabs
+
+Signed-out visitors see a landing page with a background video, then four slides: Down, Repair, Checked and Ready. The video, Blue Silk from MotionSites, loads from the internet. Without a connection the page draws moving ribbons instead. The card on the first screen shows three sample devices in 3D: choose one and drag to turn it. After the first sign-in on a computer, Relay opens the sign-in form directly. Scanned QR links also skip the welcome page. The Overview is split into sliding tabs: Summary, Devices, Downtime and Activity. Click a tab, use the arrow keys or swipe on a phone. **Customize** hides or reorders the blocks inside each tab.
+
+The welcome page layout is based on the Smoothie Slider prompt from [MotionSites](https://motionsites.ai/?prompt=smoothie-slider). Its device drawings are original. Its font, Bricolage Grotesque, uses the SIL Open Font License 1.1.
+
+### 3D equipment
+
+**Overview → Devices** shows every department as a platform with its devices in 3D. Drag to turn, use the buttons to zoom, and click a device to see its status and act on it. The ring under each device shows its status. Up to 48 devices appear at once, unavailable ones first. The same pictures appear on every page and open the device when clicked. Each device's page has a model that turns.
+
+Relay picks the picture from the device's name, for example "infusion", "ventilator" or "X-ray". Other names get a general equipment cart. The pictures show the device type, not the exact make and model. The models are drawn in `static/equipment3d.js` with [Three.js](https://threejs.org) r170 (MIT License), stored in `static/three.module.min.js`, so they work offline. Browsers without WebGL keep the simple icons.
+
+### Hindi
+
+Choose **हिन्दी** beside the Light and Dark buttons. The choice is saved in that browser. Menus, main pages, the report form and common faults change to Hindi. Names, notes, saved records, the handover note, PDFs and some detailed help text stay as they are. Choosing a common fault saves it in English so that reports stay consistent. Ask a Hindi-speaking biomedical engineer to check the wording before hospital use.
+
+### Daily helpers
+
+- **Use instead** appears when a device is unavailable. It lists working devices of the same type, with idle ones first and devices with an overdue check last. Relay matches the type from the name, so staff must confirm that the device suits the patient.
+- **Overview → Handover** writes a shift note with unavailable devices, service due in 7 days, repeat problems and low stock. Edit it, then copy it or open it in WhatsApp. WhatsApp receives the note only when you choose that button.
+- **Report a problem** offers common faults for the device type and warns when the device already has an open report.
+- **Repeat problem** marks a device reported 3 or more times in 90 days.
+
 ### Continue with Google
 
-Password login works without Google configuration. To enable Google, install the dependencies above, then [create a Google web client ID](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid). Register `http://localhost` and `http://localhost:8765` as authorized JavaScript origins. Adjust the port if needed. Set the client ID in the terminal that starts Relay.
+Password login works without Google. To turn on **Continue with Google** on Windows, double-click **Setup Google Login** (or run `python setup_google.py`). It opens Google's page, lists the steps, installs the `google-auth` package and saves your client ID in `data/google-client-id.txt`. Then double-click **Start Relay**.
 
-```powershell
-# Windows PowerShell
-$env:RELAY_GOOGLE_CLIENT_ID = "YOUR_CLIENT_ID.apps.googleusercontent.com"
-python app.py
-```
+In Google's console, register `http://localhost` and `http://localhost:8765` as authorized JavaScript origins, and add staff Gmail addresses under **Audience > Test users**. No client secret is needed. Setting `RELAY_GOOGLE_CLIENT_ID` in the terminal still works and takes precedence over the saved file.
 
-```sh
-# macOS or Linux
-export RELAY_GOOGLE_CLIENT_ID="YOUR_CLIENT_ID.apps.googleusercontent.com"
-python app.py
-```
-
-Use the localhost link above. For first setup, enter the terminal code before choosing **Continue with Google**. Subsequent sign-ins require a verified Gmail or Google Workspace address already approved by the admin. The first successful Google login links that account's Google identifier. Leave the password blank when adding a Google-only user. Keep a password-enabled admin for offline access. No client secret is needed.
+Open Relay as `http://localhost:8765` for Google, because Google does not accept `127.0.0.1`. Only people an administrator has added can enter, and the first Google login links that account's Google identifier. Leave the password blank when adding a Google-only user. Keep a password-enabled admin for offline access.
 
 ### PDF reports
 
@@ -117,6 +130,20 @@ Use the printed HTTPS address on the computer and phone. This mode serves the ac
 - The outbox uses the current browser's IndexedDB. Drafts and photos remain locally until synced or deleted. Use a private device. Clearing site data can erase unsent work. This feature does not cache the entire workspace or support a fresh sign-in offline.
 
 
+### Compliance
+
+**Compliance** collects everything that needs action, overdue items first.
+
+- **Checks done on time** counts maintenance and calibration that fell due in the chosen period, plus any still outstanding. A calibration is on time when it is completed by the due date set in the previous entry.
+- **Verify record** confirms that someone has seen the device and its details are right. New devices should be verified within 7 days.
+- **Repair targets** set the hours allowed for High, Normal and Low faults. Critical faults keep the deadline in **Tasks → Critical alert settings**.
+- **Why is it waiting?** records what an open repair needs: spare parts, a vendor visit, trained staff, or approval or budget. A task in *Waiting for parts* counts as spare parts until you choose another reason.
+- **Mark idle** is for equipment that works but is not used. Its status stays *Working*.
+- Warranties and service contracts appear here from 60 days before they end.
+- **Equipment → Import** (admins) adds up to 300 devices from cells pasted from Excel or a CSV file. One bad row stops the whole import.
+
+Calibration now sits beside Maintenance as a tab.
+
 ## Managing repairs and renewals
 
 ### Working hours by date
@@ -179,11 +206,11 @@ Sign in with an account from the snapshot, inspect records, and review team acce
 - **Service calendar** opens the next three scheduled devices. The **device status board** filters by Working, In repair and Down. Open any device for history. Below the board, choose a downtime bar to inspect a device or view recent activity.
 - The **unavailable summary** separates Down and In repair. A device with progress or an active repair stage on any open fault counts once as In repair. The rest with open faults count as Down. Expand **View repairs** on any page to see priorities and take action. The app checks for changes every 30 seconds while visible.
 - **Overview → Export CSV** downloads a report for all active devices, including those with zero downtime. Choose 7, 30, or 90 days beside the button. The file includes asset tag, equipment name, location, current status, open fault count, minutes and hours lost, period start and the local time of export, along with availability, failures, MTTR and MTBF. Open faults are recalculated at download time. For precise totals in Excel, sum **Minutes lost** and divide by 60. Each **Hours lost** value is rounded to two decimal places.
-- **Recalls** checks every device against medical device recalls. Choose **India** or **USA** first (switch any time from the top bar).
+- **Recalls** checks every device against medical device recalls. Relay is set up for hospitals and clinics in **India**.
   - Add each device's manufacturer, model and (optionally) serial number. **Add details** edits all devices in one table.
   - **Your equipment** lists matching recalls per device: *Serial/lot listed*, *Model match*, or *Same maker & device type*. Each shows its class (I serious, II moderate, III low) and, for India, whether the recall's distribution includes India or is worldwide.
   - **Affects this device** records the decision and can take the device out of service, which logs a fault so the outage counts as downtime. **Not our device** dismisses the match. **Change** undoes the review. It keeps the fault open and reuses it if you apply the same recall again. Record a repair separately to return the device to service.
-  - **India notices** (USA: **Manufacturer notices**) records CDSCO alerts and manufacturer field safety notices, since CDSCO publishes no data feed. Each notice is matched against every device and links to CDSCO and MvPI.
+  - **India notices** records CDSCO alerts and manufacturer field safety notices, since CDSCO publishes no data feed. Each notice is matched against every device and links to CDSCO and MvPI.
   - **Latest FDA recalls** shows the 30 newest US FDA device recalls, with search, class filter and an "only recalls that may reach India" filter.
 - **Maintenance → Schedule service** sets a due date for a device. Leave the repeat interval blank for a single visit, or set a number of calendar days between services. The default reminder starts seven days before the due date. Set it to zero to wait until the due date.
 - **Overview** and the **Maintenance** badge show in-app reminders while Relay is open. Maintenance lists overdue devices first. Use **Edit plan** to change or cancel reminders and **Log service** to record the completion date and work performed. Repeating plans count from the actual completion date. Logging service leaves any open faults and downtime unchanged. Open a device's history to see its service records.
