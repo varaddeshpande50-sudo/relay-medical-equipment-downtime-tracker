@@ -41,6 +41,11 @@ window.addEventListener('load',async()=>{
    check(!document.body.classList.contains('menu-hidden'),'menu returns');
    check(document.querySelector('.device-tile .art-button[data-art="pump"][data-detail]'),'clickable device picture');
    check(handoverText().includes('OUT OF SERVICE'),'handover lists unavailable devices');
+   check(document.querySelectorAll('.rail nav a').length===7,'short menu');
+   check(document.querySelector('.ph-ring b').textContent===String(data.equipment.length-downDevices().length),'phone home counts working devices');
+   location.hash='#costs';
+   await wait(()=>document.querySelector('.schedule-tabs [aria-current]')?.hash==='#costs');
+   check(document.querySelector('.rail a.active').hash==='#insights','Reports stays selected');
    document.querySelector('#language').click();
    check(document.querySelector('nav a[href="#tasks"]').textContent.includes('काम'),'Hindi menu');
    form('fault',5); await new Promise(r=>setTimeout(r,50));
