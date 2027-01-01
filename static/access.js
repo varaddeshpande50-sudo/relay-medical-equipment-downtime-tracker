@@ -57,7 +57,7 @@ function showLogin({setup,client,nonce}){
     </div>
     <article class="login-card">
     <small>${icon('clinic')} ${esc(authOptions.hospital)}</small><h1>${setup?'Create your admin account':'Welcome back'}</h1>
-    <p>${setup?'Use the one-time setup code printed in your Relay terminal.':'Sign in with an account added by your administrator.'}</p>
+    <p>${setup?'Use your private setup code from RELAY_SETUP_CODE on the host or the local Relay terminal.':'Sign in with an account added by your administrator.'}</p>
     <form class="form" id="login" method="post">
       ${setup?'<label>Setup code<input name="setup_code" type="password" required autocomplete="off"></label><label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>':''}
       <label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>

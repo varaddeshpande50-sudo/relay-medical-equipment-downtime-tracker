@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: relay-enterprise-4
+    runtime: python
+    region: singapore
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt "gunicorn>=23,<27"
+    startCommand: gunicorn --bind "0.0.0.0:$PORT" --workers 1 --threads 4 --umask 63 --timeout 120 "hosted:create()"
+    healthCheckPath: /healthz
+    disk:
+      name: relay-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: TZ
+        value: Asia/Kolkata
+      - key: RELAY_SETUP_CODE
+        generateValue: true
