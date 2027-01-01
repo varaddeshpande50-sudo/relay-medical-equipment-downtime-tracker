@@ -31,7 +31,7 @@ const stateOf = d => d.status === 'Available' ? 'up' : d.status === 'In repair' 
 function downAlert(down){
   return `<section class="down-alert">
     <div class="down-list">${down.map(d => `<article class="down-item ${stateOf(d)}">
-      <div class="down-name"><span class="asset-mark">${icon('device')}</span><div><button class="tile-name" data-detail="${d.id}">${esc(d.name)}</button><small>${esc(d.asset_tag)} · ${esc(d.location)}</small></div></div>
+      <div class="down-name">${artMark(d)}<div><button class="tile-name" data-detail="${d.id}">${esc(d.name)}</button><small>${esc(d.asset_tag)} · ${esc(d.location)}</small></div></div>
       <div class="down-problem">${priorityBadge(d.priority)} ${esc(d.problem)}${d.reports > 1 ? ` <span class="muted">(+${d.reports - 1} more report${d.reports > 2 ? 's' : ''})</span>` : ''}</div>
       <div class="down-time"><small>Down for</small><strong>${downFor(d.since)}</strong>${badge(d.status, d.status === 'In repair' ? 'amber' : 'coral')}</div>
       <div class="down-actions"><button class="secondary small" data-action="repair" data-chosen="${d.faultId}">${icon('tool')}Update</button>
@@ -61,13 +61,11 @@ function statusBoard(){
     <div class="board-grid">${list.filter(d=>boardFilter==='all'||stateOf(d)===boardFilter).map(d => {
       const state = stateOf(d), info = down.get(d.id);
       return `<article class="device-tile ${state}">
-        <div class="tile-top"><span class="asset-mark">${icon('device')}</span><span class="state-pill"><i></i>${state === 'up' ? 'Working' : state === 'repair' ? 'In repair' : 'Down'}</span></div>
+        <div class="tile-top">${artButton(d)}<span class="state-pill"><i></i>${state === 'up' ? 'Working' : state === 'repair' ? 'In repair' : 'Down'}</span></div>
         <button class="tile-name" data-detail="${d.id}">${esc(d.name)}</button>
         <small>${esc(d.asset_tag)} · ${esc(d.location)}</small>
-        <p class="tile-note">${info ? `${priorityBadge(info.priority)} <strong>Unavailable ${downFor(info.since)}</strong> · ${esc(info.problem)}` : 'Working normally'}</p>
-        <div class="tile-actions">${info
-          ? `<button class="secondary small" data-action="repair" data-chosen="${info.faultId}">Update</button><button class="primary small" data-s="fixed" data-device="${d.id}">Mark fixed</button>`
-          : `<button class="secondary small report" data-action="fault" data-chosen="${d.id}">${icon('alert')}Report a problem</button>`}</div></article>`;
+        <p class="tile-note">${info ? `${priorityBadge(info.priority)} <strong>Unavailable ${downFor(info.since)}</strong> · ${esc(info.problem)}` : d.idle ? 'Idle · '+esc(d.idle.reason) : 'Working normally'}</p>
+        ${info?useInsteadLine(d):''}<div class="tile-actions">${deviceButtons(d,info)}</div></article>`;
     }).join('')||'<p class="empty">No devices in this group.</p>'}</div></section>`;
 }
 

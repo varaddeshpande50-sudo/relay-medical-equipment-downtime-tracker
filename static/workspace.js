@@ -52,7 +52,7 @@ function reliabilityBlock(d){
   const value=(n,unit)=>n==null?'—':n+unit;
   return `<section class="reliability"><h3>Reliability · ${data.days} days</h3>
     <div>${[['Availability',value(r.availability,'%')],['Avg. repair',value(r.mttr,' h')],['MTBF',value(r.mtbf,' h')]].map(([l,v])=>`<span><b>${v}</b><small>${l}</small></span>`).join('')}</div>
-    <small>${r.failures} failures · MTBF is working uptime divided by failures. A dash means insufficient data.</small></section>`;
+    <small>${r.failures} failure${r.failures===1?'':'s'} · MTBF is working uptime divided by failures. A dash means insufficient data.</small></section>`;
 }
 
 function registerActions(d){

@@ -15,6 +15,8 @@ const paths = {
   box:'M3 7l9-4 9 4-9 4z M3 7v10l9 4 9-4V7 M12 11v10',
   layers:'M3 8l9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
   shield:'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M12 8v5 M12 16h.01',
+  panel:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M7.5 8v8',
+  search:'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14 M16 16l5 5', menu:'M4 7h16 M4 12h16 M4 17h16',
   alert:'M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01'
 };
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
@@ -23,6 +25,7 @@ const views = {
   insights:['Insights','Equipment insights','Review downtime, repair costs and department trends.'],
   supplies:['Spare parts','Spare parts','Monitor stock levels and supplies used for each repair.'],
   calibration:['Calibration','Calibration register','Track upcoming dates, completed calibrations and certificates.'],
+  compliance:['Compliance','Compliance','See every check, record, repair and contract that needs action.'],
   tasks:['Tasks','Repair tasks','Assign open faults, follow deadlines and record repair progress.'],
   costs:['Costs & coverage','Costs & coverage','Compare repair costs, recurring outages and upcoming renewals.'],
   overview:['Overview','Equipment overview','Monitor device availability, repairs, and lost working hours.'],
@@ -39,7 +42,7 @@ const view = () => Object.hasOwn(views, location.hash.slice(1)) ? location.hash.
 const hours = n => Number((n/60).toFixed(2)).toLocaleString();
 const timestamp = s => new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const badge = (text,color) => `<span class="badge ${color}"><i></i>${esc(text)}</span>`;
-const asset = d => `<span class="asset"><span class="asset-mark">${icon('device')}</span><span><strong>${esc(d.name)}</strong><small>${esc(d.asset_tag)}</small></span></span>`;
+const asset = d => `<span class="asset">${artMark(d)}<span><strong>${esc(d.name)}</strong><small>${esc(d.asset_tag)}</small></span></span>`;
 const button = (action,label,glyph,primary=true) => `<button class="${primary?'primary':'secondary'}" data-action="${action}">${icon(glyph)}${label}</button>`;
 function period(){
   return `<label class="period">${icon('calendar')}<select id="period" aria-label="Downtime reporting period">${[7,30,90].map(n=>`<option value="${n}" ${days===n?'selected':''}>Last ${n} days</option>`).join('')}</select></label>`;
@@ -53,6 +56,8 @@ function metric(label,value,caption,glyph,color){
   return `<article class="metric"><div class="metric-head"><span class="tile ${color}">${icon(glyph)}</span>${label}</div><div class="metric-value">${value}</div><p class="caption">${caption}</p></article>`;
 }
 function table(headers, rows, empty){
+  // Phones show each row as a card, so every cell carries its column name.
+  rows = rows.map(row=>{let n=0;return row.replace(/<td(?=[ >])/g,()=>`<td data-label="${headers[n++]||''}"`);});
   return rows.length ? `<div class="table-scroll"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty">${empty}</p>`;
 }
 function eventTable(events){
@@ -75,7 +80,7 @@ function schedule(){
 function listPage(){
   const equipment=view()==='equipment', options=equipment?Object.keys(statusColor):Object.values(types).map(t=>t[0]);
   const choices=['All',...options].map(v=>`<option ${v===filter?'selected':''}>${v}</option>`).join('');
-  return `<div class="toolbar"><input id="search" aria-label="Search equipment" placeholder="Search name, asset tag, or location" value="${esc(search)}"><select id="filter" aria-label="${equipment?'Device status':'Event type'}">${choices}</select></div><div id="results"></div>`;
+  return `<div class="toolbar"><input id="search" aria-label="Search equipment" placeholder="Search name, asset tag, or location" value="${esc(search)}"><select id="filter" aria-label="${equipment?'Device status':'Event type'}">${choices}</select>${equipment?`<div class="work-tabs" role="group" aria-label="Show equipment as">${['cards','list'].map(k=>`<button type="button" class="secondary small" data-register="${k}" aria-pressed="${k===registerMode()}">${k==='cards'?'Cards':'List'}</button>`).join('')}</div>`:''}</div><div id="results"></div>`;
 }
 function updateResults(){
   const matches=d=>[d.name,d.location,d.asset_tag].some(s=>s.toLowerCase().includes(search.trim().toLowerCase()));
@@ -85,7 +90,7 @@ function updateResults(){
   const count=all.length;
   page=Math.min(page,Math.max(0,Math.ceil(count/20)-1));
   const part=all.slice(page*20,page*20+20);
-  const result=equipment?table(['Equipment','Location','Status',`Hours lost · ${days}d`,''],part.map(d=>`<tr><td><button class="asset-button" data-detail="${d.id}">${asset(d)}</button></td><td>${esc(d.location)}</td><td>${badge(d.status,statusColor[d.status])}</td><td>${hours(d.minutes)} h</td><td><button class="link-btn" data-detail="${d.id}">History ${icon('arrow')}</button> <button class="link-btn" data-label="${d.id}">QR label</button></td></tr>`),'No equipment matches this view.'):eventTable(part);
+  const result=equipment&&registerMode()==='cards'?registerCards(part):equipment?table(['Equipment','Location','Status',`Hours lost · ${days}d`,''],part.map(d=>`<tr><td><button class="asset-button" data-detail="${d.id}">${asset(d)}</button></td><td>${esc(d.location)}</td><td>${badge(d.status,statusColor[d.status])}</td><td>${hours(d.minutes)} h</td><td><button class="link-btn" data-detail="${d.id}">History ${icon('arrow')}</button> <button class="link-btn" data-label="${d.id}">QR label</button></td></tr>`),'No equipment matches this view.'):eventTable(part);
   $('#results').innerHTML=`<div class="panel">${result}${count>20?`<div class="pager"><button data-page="-1" ${page===0?'disabled':''}>Previous</button><span>${page*20+1}–${Math.min(count,(page+1)*20)} of ${count}</span><button data-page="1" ${(page+1)*20>=count?'disabled':''}>Next</button></div>`:''}</div>`;
 }
 function guide(){
@@ -155,8 +160,9 @@ function render(){
 
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
+  const current=name==='calibration'?'maintenance':name;
   document.querySelectorAll('.rail a[href],#mobile-nav a').forEach(a=>{
-    const active=a.getAttribute('href')===`#${name}`&&!a.classList.contains('brand');
+    const active=a.getAttribute('href')===`#${current}`&&!a.classList.contains('brand');
     a.classList.toggle('active',active); if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   });
   if(!data) return;
@@ -171,7 +177,6 @@ function render(){
   }
   if(name!=='overview') $('#subtitle').removeAttribute('title');
   $('#today').textContent=new Date(data.as_of).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
-  $('#region-slot').innerHTML=regionSwitch();
   updateRecallBadge();
   const tasks = $('nav a[href="#tasks"]');
   tasks.querySelector('.nav-count')?.remove();
@@ -179,22 +184,28 @@ function render(){
   if(work)tasks.insertAdjacentHTML('beforeend',`<span class="nav-count" title="${account.role==='Technician'?'My tasks':'Overdue critical faults'}">${work}</span>`);
   const maintenance = $('nav a[href="#maintenance"]');
   maintenance.querySelector('.nav-count')?.remove();
-  const count = data.equipment.filter(needsService).length;
-  if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Service reminders">${count}</span>`);
+  const count = data.equipment.filter(needsService).length + data.equipment.filter(calibrationDue).length;
+  if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Maintenance and calibration reminders">${count}</span>`);
+  const checks = $('nav a[href="#compliance"]');
+  checks.querySelector('.nav-count')?.remove();
+  const late = actionList().filter(a=>a.late).length;
+  if (late) checks.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Overdue actions">${late}</span>`);
   renderLiveStatus();
-  $('#actions').innerHTML=name==='overview'?reportControls()+button('fault','Report a problem','alert'):
-    name==='insights'?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
-    name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+button('equipment','Add equipment','plus'):
+  $('#actions').innerHTML=name==='overview'?reportControls()+`<button type="button" class="secondary" data-handover>${icon('book')}Handover</button>`+button('fault','Report a problem','alert'):
+    ['insights','compliance'].includes(name)?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
+    name==='equipment'?period()+'<button class="secondary" id="scan-label">Scan QR</button>'+(isAdmin()?'<button class="secondary" data-check="import">Import</button>':'')+button('equipment','Add equipment','plus'):
     name==='maintenance'?pdfButton()+button('equipment','Add equipment','plus'):
     name==='events'?button('repair','Update repair','tool',false)+button('fault','Report a problem','alert'):'';
   if(name==='recalls'){
     showRecalls($('#view'));
     return;
   }
-  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
+  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?insightsPage():name==='compliance'?compliancePage():name==='calibration'?scheduleTabs()+calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?scheduleTabs()+servicePage():listPage();
   if(name==='overview'){
     setDashboard();
     if($('#trend-day'))bindTrend(data.daily);
+    bindSlides();
+    bindFloor();
   }
   if($('#results')) updateResults();
   if($('#report-start')) updateLesson();
@@ -218,10 +229,10 @@ async function refresh(quiet=false){
     if(taskFilter==null){
       const saved=preference('queue',null);
       if(['all','late','free'].includes(saved)||(account.role==='Technician'&&saved==='mine'))taskFilter=saved;
-      if(preference('compact',false)===true)document.body.classList.add('compact');
+      showMenu(!preference('menu-hidden',false));
     }
     if(quiet)renderLiveStatus(); else render();
-    if(data.country&&!recallData&&!recallLoading)loadRecalls();
+    if(!recallData&&!recallLoading)loadRecalls();
   }catch(e){if(ticket===requestNumber){$('#error').textContent=`${e.message} Refresh to try again.`;$('#error').hidden=false;}}
 }
 function modal(title,content){
@@ -318,16 +329,18 @@ function form(action, chosen){
       fileField('photo','Equipment photo (optional)')+'<small>Exclude people and patient information. Offline drafts are stored on this device.</small>';
   }
   modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button>${action==='equipment'?'':'<button class="secondary" type="submit" value="draft">Save offline</button>'}</div></form>`);
+  if(action==='fault') reportHelp();
 }
 function detail(id){
   const d=devices.get(id), faults=data.faults.filter(f=>f.equipment_id===id);
   const identity=[d.manufacturer,d.model].filter(Boolean).join(' ')+(d.serial_number?` · SN ${d.serial_number}`:'');
   const recallHits=recallData?.devices.find(x=>x.id===id)?.matches.filter(m=>!m.review&&m.level!=='type').length||0;
-  modal(d.name,`<div class="details ${d.retired_at?'retired':''}"><p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
+  modal(d.name,`<div class="details ${d.retired_at?'retired':''}">${deviceStage(d)}<p>${esc(d.asset_tag)} · ${esc(d.location)} · ${badge(d.status,statusColor[d.status])}</p>
     <p class="muted">${identity?esc(identity):'Manufacturer and model not recorded, so recalls can\'t be checked.'} <button class="link-btn" data-r="edit-details" data-device="${id}">${identity?'Edit details':'Add details'}</button></p>
     ${recallHits?`<p><a class="link-btn" href="#recalls">${badge(recallHits+' recall'+(recallHits>1?'s':'')+' to review','coral')}</a></p>`:''}
-    ${registerActions(d)}${reliabilityBlock(d)}
-    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+    ${repeatNote(d)}${useInstead(d)}${registerActions(d)}${reliabilityBlock(d)}
+    <div class="tile-actions"><button class="secondary" data-label="${id}">QR label</button>${pdfButton(d.id)}${button('fault','Report a problem','alert').replace('data-action=',`data-chosen="${id}" data-action=`)}</div>${recordBlock(d)}${assetExtras(d)}${coverageDetails(d)}${serviceDetails(d)}<h3>Fault history</h3>${faults.length?faults.map(faultHistory).join(''):'<p>No faults recorded.</p>'}</div>`);
+  bindStage(d);
 }
 let toastTimer;
 document.addEventListener('submit',async e=>{

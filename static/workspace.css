@@ -48,7 +48,7 @@ body[data-theme="dark"] :is(.region button[aria-pressed="true"],#themes button[a
 body[data-theme="dark"] :is(.qr-label,.qr-label small,.qr-label code) { color: #111; background: white; }
 body[data-theme="dark"] :is(th,td) { border-color: var(--line); }
 body[data-theme="dark"] :is(.form .primary,.primary) { background: #5046c8; color: white; }
-body[data-theme="dark"] .asset-mark { color:#c3ceff; background:#2a4060; }
+body[data-theme="dark"] .asset-mark { color:#c3ceff; background-color:#2a4060; }
 body[data-theme="dark"] .details .badge { color-scheme:light; }
 body[data-theme="dark"] .details .secondary { background: var(--wash); }
 @media(max-width:1130px) { .topline .today { display:none; } .pagehead { flex-wrap:wrap; } }
@@ -103,3 +103,16 @@ body[data-theme=dark] .work-tabs .secondary[aria-pressed=true] { background:#475
 
 @media(min-width:821px) { .rail { overflow-y:auto; } }
 @media(max-width:950px) { .rail nav { flex-wrap:wrap; } }
+
+/* Sign-in extras */
+.password-box { position: relative; display: block; }
+.form .password-box input { width: 100%; padding-right: 68px; }
+.show-password { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 32px; padding: 4px 10px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.form .remember { display: flex; gap: 10px; align-items: flex-start; }
+.form .remember input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; }
+.form .remember small { display: block; font-weight: 400; color: var(--muted); }
+.forgot summary { cursor: pointer; font-weight: 600; color: var(--ink); padding: 6px 0; }
+.forgot p { font-size: 14px; }
+.login-card .or { display: flex; align-items: center; gap: 12px; margin: 12px 0; color: var(--muted); font-size: 14px; }
+.login-card .or::before, .login-card .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.google-plain { width: 270px; max-width: 100%; justify-content: center; }

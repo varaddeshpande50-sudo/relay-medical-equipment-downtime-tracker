@@ -28,7 +28,12 @@ async function startRelay(){
     setupTheme();
     authOptions=await readAPI('session');
     account=authOptions.user;
-    if (!account) { showLogin(authOptions); return; }
+    if (!account) {
+      const signIn=()=>showLogin(authOptions);
+      // First setup and scanned QR links go straight to the form.
+      if(authOptions.setup||welcomed||!['','#overview'].includes(location.hash)) signIn(); else showWelcome(signIn);
+      return;
+    }
     document.body.dataset.role=account.role;
     document.body.classList.remove('locked');
     gate.remove();
@@ -36,12 +41,33 @@ async function startRelay(){
     $('#identity').textContent=account.name+' · '+account.role;
     $('#account').onclick=accountPanel;
     await refresh();
+    if(!gear)loadGear();
     if(canWrite()&&data)syncQueue();
     document.querySelectorAll('.rail nav a').forEach(a=>{a.title=a.textContent;a.setAttribute('aria-label',a.title);});
   } catch(e) {
     gate.textContent=e.message+' Reload to try again.';
   }
 }
+
+function revealPassword(input){
+  const button=document.createElement('button');
+  button.type='button'; button.className='show-password'; button.textContent='Show';
+  button.setAttribute('aria-label','Show password');
+  button.onclick=()=>{
+    const show=input.type==='password';
+    input.type=show?'text':'password';
+    button.textContent=show?'Hide':'Show';
+    button.setAttribute('aria-label',show?'Hide password':'Show password');
+    input.focus();
+  };
+  const box=document.createElement('span');
+  box.className='password-box';
+  input.replaceWith(box); box.append(input,button);
+}
+
+const forgotHelp=`<details class="forgot"><summary>Forgot your password?</summary>
+  <p><b>Technician or Viewer:</b> ask your administrator. They open Account, Manage users, Edit access and set a new one.</p>
+  <p><b>Administrator:</b> on the computer that runs Relay, open the Relay folder and double-click <b>Reset Password</b>. Your records stay as they are.</p></details>`;
 
 function showLogin({setup,client,nonce}){
   $('#gate').innerHTML=`<article class="login-card">
@@ -52,37 +78,51 @@ function showLogin({setup,client,nonce}){
       ${setup?'<label>Setup code<input name="setup_code" type="password" required autocomplete="off"></label><label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>':''}
       <label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
       <label>Password<input name="password" type="password" minlength="12" maxlength="256" required autocomplete="${setup?'new-password':'current-password'}">${setup?'<small>At least 12 characters</small>':''}</label>
+      <label class="remember"><input type="checkbox" name="remember"> <span>Stay signed in for 7 days<small>Only on a computer that nobody else uses</small></span></label>
       <button type="submit" class="primary">${setup?'Create administrator':'Sign in'}</button>
     </form>
+    ${setup?'':forgotHelp}
+    <div class="or"><span>or</span></div>
     <div id="google-button"></div><p id="google-help" class="muted"></p>
     <p id="login-error" class="error" role="alert"></p>
+    ${setup?'':'<button type="button" class="w-back">See the landing page</button>'}
   </article>`;
+  if(!setup) $('.w-back').onclick=()=>showWelcome(()=>showLogin(authOptions));
   const form=$('#login'), error=$('#login-error');
   async function submit(fields){
     error.textContent='';
-    form.querySelector('button').disabled=true;
+    fields.remember=form.elements.remember.checked;
+    const button=form.querySelector('[type=submit]');
+    button.disabled=true;
     try {
       await post('sign-in',fields);
+      try { localStorage.setItem('relay-welcomed','yes'); } catch {}
       location.reload();
     } catch(e) {
       error.textContent=e.message+(fields.credential?' Reload to retry Google sign-in.':'');
-      form.querySelector('button').disabled=false;
+      button.disabled=false;
     }
   }
   form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)));};
+  revealPassword(form.elements.password);
   const help=$('#google-help');
+  const googleButton=action=>{
+    const button=document.createElement('button');
+    button.type='button'; button.className='secondary google-plain'; button.textContent='Continue with Google';
+    button.onclick=action;
+    $('#google-button').append(button);
+  };
   if (!client){
-    help.textContent='Continue with Google is off. See the setup guide to enable it.';
+    googleButton(()=>{help.textContent='Google sign-in is not set up yet. On the computer that runs Relay, open the Relay folder, double-click Setup Google Login and follow its steps.';});
     return;
   }
   if(location.protocol==='https:'&&location.hostname!=='localhost'){
     help.textContent='Use your Relay password on the private network.';return;
   }
   if (location.hostname!=='localhost'){
-    const a=document.createElement('a');
-    a.href='http://localhost:'+location.port+'/'+location.hash;
-    a.textContent='Use localhost for Google sign-in';
-    help.append(a);
+    // Google accepts the name localhost only, so the button moves to that address first.
+    googleButton(()=>{location.href='http://localhost:'+location.port+'/'+location.hash;});
+    help.textContent='Google needs the localhost address. This button opens it, then choose Google again.';
     return;
   }
   help.textContent=setup?'For Google, enter the setup code first. Your Google profile supplies your name and email.':'';
@@ -101,11 +141,13 @@ function accountPanel(){
   modal('Your account',`<div class="details"><h3>${esc(account.name)}</h3>
     <p>${esc(account.email)} · ${account.role}</p>
     ${isAdmin()?'<button class="secondary" id="team">Manage users</button><button class="secondary" id="audit">Activity log</button><button class="secondary" id="backups">Database backups</button>':''}
+    <button class="secondary" id="password">${account.has_password?'Change my password':'Set a password'}</button>
     <button class="primary" id="logout">Sign out</button><p class="error" role="alert"></p></div>`);
   $('#logout').onclick=async()=>{
     try {await post('logout',{}); location.reload();}
     catch(e){$('#dialog .error').textContent=e.message;}
   };
+  $('#password').onclick=passwordForm;
   if(isAdmin()){
     $('#team').onclick=teamPanel;
     $('#audit').onclick=async()=>{
@@ -118,6 +160,19 @@ function accountPanel(){
       } catch(e){notify(e.message);}
     };
   }
+}
+
+function passwordForm(){
+  const field=(label,name,kind)=>`<label>${label}<input type="password" name="${name}" minlength="12" maxlength="256" required autocomplete="${kind}"></label>`;
+  workflow(account.has_password?'Change my password':'Set a password',
+    `${account.has_password?field('Current password','current','current-password'):''}
+    ${field('New password','password','new-password')}${field('Type the new password again','again','new-password')}
+    <p class="muted">At least 12 characters. Other computers signed in to your account will be signed out.</p>`,
+    'Save password','password',({current,password,again})=>{
+      if(password!==again) throw Error('The two new passwords do not match.');
+      return {current,password};
+    },()=>{account.has_password=true;});
+  document.querySelectorAll('#workflow [type=password]').forEach(revealPassword);
 }
 
 async function teamPanel(){

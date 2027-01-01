@@ -11,7 +11,7 @@ function ownerField(owner){
     ${!data.technicians.length?'<small>An admin can add technicians under Account → Manage users.</small>':''}`;
 }
 function workInfo(f){
-  return `<p>${esc(ownerName(f))} ${f.overdue?badge('Overdue','coral'):''}
+  return waitingInfo(f)+`<p>${esc(ownerName(f))} ${f.overdue?badge('Overdue','coral'):''}
     ${f.deadline?'<br><small>Critical deadline · '+timestamp(f.deadline)+'</small>':''}</p>
     ${canWrite()&&!pendingReview(f)?`<button class="link-btn" data-assign="${f.id}">${f.owner?'Reassign':'Assign technician'}</button>`:''}`;
 }

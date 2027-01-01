@@ -18,20 +18,26 @@ const stockLow=p=>p.quantity<=p.minimum;
 const calibrationDue=d=>d.calibrations[0]?.alert;
 
 function operationalSummary(){
-  const low=data.shop.parts.filter(stockLow).length, due=data.equipment.filter(calibrationDue).length;
-  const queue=data.faults.filter(f=>f.stage==='Review').length;
-  const flagged=data.equipment.filter(d=>d.risk.score>=40).length;
-  const mine=data.faults.filter(f=>f.owner===account.id&&!f.closed);
-  const lead=isAdmin()?['Awaiting approval',queue,'tasks']:account.role==='Technician'?
-    ['My open tasks',mine.length,'tasks']:['Working devices',data.counts.available,'equipment'];
-  return `<div class="signals">${[lead,['Low stock',low,'supplies'],['Calibration due',due,'calibration'],['Review score ≥ 40',flagged,'insights']].map(([title,n,link])=>
-    `<a href="#${link}"><strong>${n}</strong> ${title} ${icon('arrow')}</a>`).join('')}</div>`;
+  const recalls=recallData?.summary?.attention??data.recall_summary?.attention??0;
+  const open=data.faults.filter(f=>!f.closed), mine=open.filter(f=>f.owner===account.id).length;
+  const rows=[
+    [open.filter(f=>f.overdue).length,'critical repair§ overdue','tasks','tool','coral'],
+    [recalls,'recall§ may affect your equipment','recalls','shield','coral'],
+    account.role==='Technician'?[mine,'open task§ assigned to me','tasks','tool','green']:[isAdmin()?data.faults.filter(f=>f.stage==='Review').length:0,'repair§ waiting for approval','tasks','check','purple'],
+    [repeatDevices().length,`device§ with repeat problems (${REPEAT_COUNT} or more reports in ${REPEAT_DAYS} days)`,'insights','history','coral'],
+    [data.equipment.filter(calibrationDue).length,'calibration§ due or expired','calibration','calendar','amber'],
+    [data.equipment.filter(expiring).length,'warranty or contract date§ due or expired','costs','layers','amber'],
+    [data.shop.parts.filter(stockLow).length,'spare part§ low','supplies','box','amber'],
+    [data.equipment.filter(d=>d.risk.score>=40).length,'device§ to review (score 40 or more)','insights','layers','purple']].filter(r=>r[0]);
+  return `<section class="panel signals"><div class="panel-head"><div><h2>Needs attention</h2><p>${rows.length?'Most urgent first':'Checked against repairs, dates, stock and recalls'}</p></div></div>
+    ${rows.map(([n,label,link,glyph,tone])=>`<a href="#${link}"><span class="tile ${tone}">${icon(glyph)}</span><strong>${n}</strong><span>${label.replace('§',n===1?'':'s')}</span>${icon('arrow')}</a>`).join('')||'<p class="empty">Nothing needs attention.</p>'}</section>`;
 }
-const widgetLabels={metrics:'Fleet measures',signals:'Action summary',links:'Tasks and expenses',charts:'Downtime and service dates',
-  board:'Status board',analytics:'Fleet breakdown',events:'Recent activity',focus:'Role overview'};
+const widgetLabels={focus:'Role overview',metrics:'Fleet measures',signals:'Needs attention',service:'Service calendar',floor:'Equipment floor',board:'Status board',
+  charts:'Daily downtime',analytics:'Downtime by equipment',events:'Recent activity'};
+const slideTabs={Summary:['focus','metrics','signals','service'],Devices:['floor','board'],Downtime:['charts','analytics'],Activity:['events']};
+let slide='Summary';
 function layout(){
-  const first={Admin:['focus','metrics','signals','charts'],Technician:['focus','signals','links','board'],Viewer:['focus','board','metrics']}[account.role];
-  const order=[...new Set([...first,...Object.keys(widgetLabels)])];
+  const order=Object.keys(widgetLabels);
   const saved=preference('widgets-'+account.role,{order,hide:[]});
   return {order:[...new Set([...saved.order.filter(k=>order.includes(k)),...order])],hide:saved.hide};
 }
@@ -52,19 +58,71 @@ function focusBlock(){
 function setDashboard(){
   const v=$('#view');
   if(!v.children)return;
+  v.insertAdjacentHTML('beforeend',focusBlock()+operationalSummary());
   const widgets={};
-  for(const [key,selector] of Object.entries({metrics:'.metrics',links:'.queue-links',charts:'.insights',board:'.board',analytics:'.analytics',events:'.table-panel'})){
+  for(const [key,selector] of Object.entries({focus:'.focus-strip',signals:'.signals',metrics:'.metrics',charts:'.trend',service:'.upcoming',floor:'.floor-panel',board:'.board',analytics:'.analytics',events:'.table-panel'})){
     widgets[key]=v.querySelector(selector);
+    widgets[key]?.remove();
   }
+  if(document.body.classList.contains('wall')){v.append(widgets.board);return;}
   const pref=layout();
-  v.insertAdjacentHTML('afterbegin',focusBlock()+operationalSummary());
-  widgets.focus=v.querySelector('.focus-strip');widgets.signals=v.querySelector('.signals');
-  pref.order.forEach(key=>{
-    const widget=widgets[key];
-    if(!widget)return;
-    if(pref.hide.includes(key)&&key!=='focus'&&!(key==='board'&&document.body.classList.contains('wall'))) widget.remove();
-    else v.append(widget);
+  const shown=pref.order.filter(key=>widgets[key]&&(key==='focus'||!pref.hide.includes(key)));
+  const names=Object.keys(slideTabs).filter(name=>slideTabs[name].some(key=>shown.includes(key)));
+  if(!names.includes(slide)) slide=names[0];
+  v.insertAdjacentHTML('beforeend',`<div class="slide-tabs" role="tablist" aria-label="Overview sections"><i aria-hidden="true"></i>${names.map(name=>
+    `<button type="button" role="tab" id="tab-${name}" aria-controls="slide-${name}" data-slide="${name}">${name}</button>`).join('')}</div>
+    <div class="slides">${names.map(name=>`<div class="slide" role="tabpanel" id="slide-${name}" aria-labelledby="tab-${name}"></div>`).join('')}</div>`);
+  names.forEach(name=>$('#slide-'+name).append(...shown.filter(key=>slideTabs[name].includes(key)).map(key=>widgets[key])));
+}
+let slideSizes;
+function bindSlides(){
+  slideSizes?.disconnect();
+  const box=$('.slides');
+  if(!box)return;
+  const tabs=[...document.querySelectorAll('[data-slide]')], panes=[...box.children], thumb=$('.slide-tabs i');
+  const place=()=>{
+    // The highlight follows the finger while the panels move.
+    const at=Math.min(tabs.length-1,Math.max(0,box.scrollLeft/(box.clientWidth||1))), a=tabs[Math.floor(at)], b=tabs[Math.ceil(at)], part=at%1;
+    const mix=key=>a[key]+(b[key]-a[key])*part;
+    thumb.style.width=mix('offsetWidth')+'px';
+    thumb.style.transform=`translateX(${mix('offsetLeft')}px)`;
+    return Math.round(at);
+  };
+  const fit=()=>{box.style.height=panes[tabs.findIndex(t=>t.dataset.slide===slide)].offsetHeight+'px';};
+  const choose=index=>{
+    slide=tabs[index].dataset.slide;
+    tabs.forEach((t,i)=>{t.setAttribute('aria-selected',String(i===index));t.tabIndex=i===index?0:-1;panes[i].inert=i!==index;});
+    fit();
+  };
+  const go=(index,behavior)=>box.scrollTo({left:index*box.clientWidth,behavior});
+  const first=tabs.findIndex(t=>t.dataset.slide===slide);
+  choose(first); go(first,'instant'); place();
+  let target=null;
+  box.onscroll=()=>{
+    const index=place();
+    if(target===null&&tabs[index].dataset.slide!==slide) choose(index);
+  };
+  box.onscrollend=()=>{target=null;choose(place());};
+  tabs.forEach((tab,index)=>{
+    tab.onclick=()=>{
+      if(tab.dataset.slide===slide)return;
+      target=index; choose(index); go(index,motionPreference.matches?'instant':'smooth');
+    };
+    tab.onkeydown=event=>{
+      const next={ArrowRight:index+1,ArrowLeft:index-1,Home:0,End:tabs.length-1}[event.key];
+      if(next===undefined)return;
+      event.preventDefault();
+      const other=tabs[(next+tabs.length)%tabs.length];
+      other.click(); other.focus();
+    };
   });
+  let width=box.clientWidth;
+  slideSizes=new ResizeObserver(()=>{
+    fit();
+    if(box.clientWidth!==width){width=box.clientWidth;go(tabs.findIndex(t=>t.dataset.slide===slide),'instant');}
+    place();   // Labels change size when the language changes.
+  });
+  [box,...panes,...tabs].forEach(item=>slideSizes.observe(item));
 }
 function editWidgets(){
   const settings=layout();
@@ -114,7 +172,7 @@ function compareDevice(d){
   const age=p.purchased?Math.max(0,(Date.parse(data.as_of.slice(0,10))-Date.parse(p.purchased))/31557600000):null;
   modal('Repair or replace',`<div class="details"><h3>${esc(d.name)} · ${esc(d.asset_tag)}</h3>
     <p>Purchase · ${p.paid==null?'Unknown':rupees(p.paid)} · ${age==null?'Unknown age':age.toFixed(1)+' years old'}</p>
-    <p>${d.services.length} completed services · ${d.reliability.failures} failures over ${data.days} days</p>
+    <p>${d.services.length} completed services · ${d.reliability.failures} failure${d.reliability.failures===1?'':'s'} over ${data.days} days</p>
     <p>Lifetime repairs · ${rupees(d.lifetime_paise)}<br>Replacement estimate · ${p.replacement?rupees(p.replacement):'Unknown'}</p>
     <strong>${comparison(d)}</strong>
     <label>New repair quote (₹) <input id="quote" type="number" min="0" step=".01" value="0"></label><output id="difference"></output>
@@ -165,7 +223,8 @@ function calibrationRow(c){
 }
 function calibrationPage(){
   const list=data.equipment.slice().sort((a,b)=>(a.calibrations[0]?.days??Infinity)-(b.calibrations[0]?.days??Infinity));
-  return `<section class="panel work-panel"><h2>${list.filter(calibrationDue).length} calibrations need attention</h2>
+  const none=list.filter(d=>!d.calibrations.length).length;
+  return `<section class="panel work-panel"><h2>${plural(list.filter(calibrationDue).length,'calibration')} due${none?` · ${plural(none,'device')} not scheduled`:''}</h2>
     <p class="muted">The latest entry sets the next due date. Older certificates stay in device history.</p>
     ${table(['Equipment','Last recorded','Next due',''],list.map(d=>{
       const c=d.calibrations[0];
@@ -238,9 +297,9 @@ function taskCard(f){
   const d=devices.get(f.equipment_id);
   return `<article class="job" data-card="${f.id}" draggable="${!!canWrite()&&!f.closed}">
     <div>${priorityBadge(f.priority)} <small>#${f.id}</small></div>
-    <button class="tile-name" data-tool="inspect" data-id="${f.id}">${esc(d.name)}</button>
+    ${artButton(d)}<button class="tile-name" data-tool="inspect" data-id="${f.id}">${esc(d.name)}</button>
     <small>${esc(d.asset_tag)} · ${esc(d.location)}</small><p>${esc(f.description)}</p>
-    <small>${esc(ownerName(f))} ${f.overdue?' · Overdue':''}</small>
+    <small>${esc(ownerName(f))} ${f.overdue?' · Overdue':''}${f.waiting_for?' · Waiting for '+f.waiting_for.toLowerCase():''}</small>
     ${!f.closed&&canWrite()?command('move','Move',f.id):''}</article>`;
 }
 let selectedTask=null;
@@ -303,10 +362,6 @@ function searchAll(){
   input.oninput=()=>$('#global-results').innerHTML=rows.filter(([v])=>v.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,40).map(r=>r[1]).join('')||'No matches';
   input.oninput();input.focus();
 }
-function morePages(){
-  modal('Workspace',`<div class="details">${Object.entries(views).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
-    ${command('account','Account')}${command('search','Search')}</div>`);
-}
 function wallMode(){
   document.body.classList.toggle('wall');
   if(document.body.classList.contains('wall')){
@@ -315,7 +370,7 @@ function wallMode(){
   }else if(document.fullscreenElement)document.exitFullscreen();
   render();
 }
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('wall');});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('wall')){document.body.classList.remove('wall');render();}});
 document.addEventListener('keydown',e=>{
   if(!account||!data)return;
   if(e.key==='Escape'&&document.body.classList.contains('wall'))wallMode();
@@ -343,9 +398,9 @@ document.addEventListener('click',e=>{
   const id=Number(b.dataset.id), d=devices.get(id), f=data.faults.find(f=>f.id===id);
   if(b.dataset.destination)return moveTask(f,b.dataset.destination);
   switch(b.dataset.tool){
-    case 'collapse': document.body.classList.toggle('compact');remember('compact',document.body.classList.contains('compact'));break;
+    case 'collapse':toggleMenu();break;
     case 'search':searchAll();break;
-    case 'more':morePages();break;
+    case 'more':openDrawer();break;
     case 'account':accountPanel();break;
     case 'wall':wallMode();break;
     case 'density': document.body.classList.toggle('dense');remember('dense',document.body.classList.contains('dense'));editWidgets();break;

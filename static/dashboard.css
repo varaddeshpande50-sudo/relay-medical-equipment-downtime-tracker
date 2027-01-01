@@ -82,8 +82,6 @@ body[data-view="overview"][data-theme="dark"] {
 [data-theme="dark"] #view .device-tile.down .state-pill { color: white; }
 [data-theme="dark"] .hours-label { background: #304765; color: #e6eaff; }
 [data-theme="dark"] :is(th,td) { border-color: var(--line); }
-[data-theme="dark"] :is(.down-alert, dialog, #pop-alert) { --muted: #5c6c82; --line: #dfe6ef; color: #162942; }
-[data-theme="dark"] :is(.down-alert, dialog, #pop-alert) :is(.secondary,.link-btn,.tile-name,.asset strong) { background: white; color: #344cb5; }
 @media (max-width: 1100px) {
   .insights { grid-template-columns: minmax(0,1.3fr) minmax(270px,1fr); }
   body[data-view="overview"] .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }

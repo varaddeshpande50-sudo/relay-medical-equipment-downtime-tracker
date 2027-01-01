@@ -65,7 +65,7 @@ function serviceQueue(){
       <p>${due?due+' to review':'No reminders due'} · ${plans.length} planned</p></div>
       <button class="link-btn" data-pdf="fleet" title="Download maintenance report">${icon('download')}PDF</button>
     </div>
-    ${plans.length?plans.slice(0,3).map(d=>`<button class="plan-line" data-detail="${d.id}">
+    ${plans.length?plans.slice(0,3).map(d=>`<button class="plan-line" data-detail="${d.id}">${artMark(d)}
       <span><strong>${esc(d.name)}</strong><small>${esc(d.asset_tag)} · ${shortDate(d.plan.due_on)}</small></span>
       ${serviceBadge(d)}</button>`).join(''):'<p class="empty">Schedule your first service to see upcoming work here.</p>'}
     <a class="link-btn" href="#maintenance">Manage maintenance ${icon('arrow')}</a>
@@ -79,10 +79,6 @@ function overview(){
   const sorted=list.filter(d=>d.minutes>0).sort((a,b)=>b.minutes-a.minutes||a.name.localeCompare(b.name)).slice(0,5);
   const percent=total?100*available/total:0, second=total?100*(available+repairing)/total:0;
   const gradient=total?`conic-gradient(#18a48a 0 ${percent}%,#eda63b ${percent}% ${second}%,#e46658 ${second}% 100%)`:'#e5e7ed';
-  const alerts=recallData?.summary?.attention??data.recall_summary?.attention;
-  const late = data.faults.filter(f=>f.overdue).length;
-  const renewals = list.filter(expiring).length;
-  const mine = data.faults.filter(f=>f.owner===account.id&&!f.closed).length;
   return `${isAdmin()&&data.backup_error?'<button class="secondary danger" id="backup-warning">'+esc(data.backup_error)+'</button>':''}
   <div class="metrics">
     ${metric('Fleet availability',total?Math.round(percent)+'%':'—',available+' of '+total+' devices available','check','green')}
@@ -90,17 +86,12 @@ function overview(){
     ${metric('Service reminders',list.filter(needsService).length,list.filter(d=>d.plan?.days_left<0).length+' overdue','calendar','amber')}
     ${metric('Working hours lost',hours(lost)+'<span class="unit">h</span>',`Last ${data.days} calendar days`,'clock','purple')}
   </div>
-  <div class="queue-links">
-    <a href="#tasks">${icon('tool')} ${account.role==='Technician'?mine+' assigned to me · ':''}${late} critical overdue ${icon('arrow')}</a>
-    <a href="#costs">${icon('layers')} ${rupees(list.reduce((sum,d)=>sum+d.cost_paise,0))} in repairs · ${renewals} devices due or expired ${icon('arrow')}</a>
-  </div>
-  ${alerts?`<a class="callout recall-callout" href="#recalls"><span class="tile coral">${icon('shield')}</span>
-    <div><strong>${alerts} recall${alerts>1?'s':''} may affect your equipment</strong></div>Review ${icon('arrow')}</a>`:''}
-  <div class="insights">${lostTimeChart()}${serviceQueue()}</div>
+  ${lostTimeChart()}${serviceQueue()}
+  ${floorPanel()}
   ${statusBoard()||'<a class="callout" href="#equipment">Add your first device in Equipment →</a>'}
   <div class="analytics"><article class="panel"><div class="panel-head"><div><h2>Downtime by equipment</h2>
     <p>Devices with the most lost working hours</p></div><span class="hours-label">${data.days} days</span></div>
-    ${sorted.length?`<div class="bars">${sorted.map(d=>`<button class="bar-row" data-detail="${d.id}">
+    ${sorted.length?`<div class="bars">${sorted.map(d=>`<button class="bar-row" data-detail="${d.id}">${artMark(d)}
       <span class="bar-name" title="${esc(d.name+' · '+d.asset_tag)}">${esc(d.name)}</span>
       <span class="track"><span class="fill" style="width:${100*d.minutes/sorted[0].minutes}%"></span></span>
       <span class="bar-value">${hours(d.minutes)} h</span></button>`).join('')}</div>`:'<p class="empty">No working hours lost in this period.</p>'}
@@ -110,9 +101,7 @@ function overview(){
       <div class="hole"><b>${total}</b><small>devices</small></div></div></div>
     <div class="legend">${[['Available',available,''],['In repair',repairing,'repair'],['Out of service',total-available-repairing,'down']].map(([s,n,c])=>`<div><i class="dot ${c}"></i>${s}<b>${n}</b></div>`).join('')}</div></div></article></div>
     <article class="panel table-panel"><div class="panel-head"><div><h2>Recent activity</h2><p>Latest fault reports and repair updates</p></div>
-      <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>
-    ${!data.country&&isAdmin()?`<a class="callout" href="#recalls"><span class="tile purple">${icon('shield')}</span>
-      <div><strong>Turn on recall checks</strong><p>Choose a country to check equipment against safety alerts.</p></div>Set up ${icon('arrow')}</a>`:''}`;
+      <a href="#events" class="link-btn">Event log ${icon('arrow')}</a></div>${eventTable(data.events.slice(0,5))}</article>`;
 }
 
 function setupTheme(){

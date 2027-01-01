@@ -3,17 +3,13 @@
 // against each device's manufacturer, model and serial number. Uses helpers from ui.js
 // ($, esc, icon, badge, modal, data, refresh) at run time.
 
-const REGIONS = {
-  IN: {name:'India', notices:'India notices', noticeHint:'CDSCO alerts and manufacturer field safety notices (FSNs)',
-    links:[
-      ['CDSCO medical device alerts','https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/'],
-      ['CDSCO product recalls','https://cdsco.gov.in/opencms/opencms/en/consumer/Product-Recall'],
-      ['Report an adverse event (MvPI)','https://www.ipc.gov.in/mandates/materiovigilance-programme-of-india-mvpi/mvpi-toolkit.html']]},
-  US: {name:'USA', notices:'Manufacturer notices', noticeHint:'Urgent field safety notices and letters from manufacturers',
-    links:[
-      ['FDA medical device recalls','https://www.fda.gov/medical-devices/medical-device-safety/medical-device-recalls'],
-      ['Report a problem (MedWatch)','https://www.fda.gov/safety/medwatch-fda-safety-information-and-adverse-event-reporting-program']]}
-};
+// CDSCO publishes no data feed, so its alerts are recorded by hand. US FDA recalls are a cross-check
+// for the international brands that Indian hospitals also use.
+const NOTICE_LINKS = [
+  ['CDSCO medical device alerts','https://cdsco.gov.in/opencms/opencms/en/Medical-Device-Diagnostics/Medical-Device-Diagnostics/'],
+  ['CDSCO product recalls','https://cdsco.gov.in/opencms/opencms/en/consumer/Product-Recall'],
+  ['Report an adverse event (MvPI)','https://www.ipc.gov.in/mandates/materiovigilance-programme-of-india-mvpi/mvpi-toolkit.html']
+];
 const CLASS_INFO = {
   'Class I':['coral','Serious','Could cause serious injury or death. Act immediately.'],
   'Class II':['amber','Moderate','May cause temporary or reversible harm.'],
@@ -28,7 +24,6 @@ const MAKERS = ['Abbott','Agappe','Allied Medical','B. Braun','Baxter','Becton D
 
 let recallData = null, recallTab = 'equipment', recallLoading = null, feedQuery = '', feedClass = 'All', feedIndia = false;
 
-const regionOf = () => REGIONS[data?.country] || null;
 const classBadge = c => CLASS_INFO[c] ? `<span class="badge ${CLASS_INFO[c][0]}" title="${esc(CLASS_INFO[c][2])}"><i></i>${esc(c)} · ${CLASS_INFO[c][1]}</span>` : (c ? badge(c, 'grey') : '');
 const chip = (text, color) => `<span class="chip ${color}">${esc(text)}</span>`;
 const day = s => s ? new Date(s.length === 10 ? s + 'T00:00' : s).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'}) : '';
@@ -73,19 +68,9 @@ function updateRecallBadge(){
   if (count) link.insertAdjacentHTML('beforeend', `<span class="nav-count" title="Recalls that need review">${count}</span>`);
 }
 
-function regionSwitch(){
-  if(!isAdmin()) return data.country?esc(data.country):'';
-  return `<div class="region" role="group" aria-label="Clinic country">${Object.entries(REGIONS).map(([code, r]) =>
-    `<button type="button" data-r="country" data-code="${code}" aria-pressed="${data?.country === code}">${r.name}</button>`).join('')}</div>`;
-}
-
 function showRecalls(container){
-  $('#actions').innerHTML = data.country ? `<button class="secondary" data-r="refresh">${icon('history')}Check now</button>` : '';
-  $('#subtitle').textContent = data.country === 'IN'
-    ? 'Find out if a recall or CDSCO alert affects the equipment in your hospital.'
-    : data.country === 'US' ? 'Find out if an FDA recall or manufacturer notice affects your equipment.'
-    : 'Choose your country to start checking your equipment for recalls.';
-  if (!data.country) { container.innerHTML = isAdmin()?chooser():'<p class="empty">Ask an administrator to select the recall region.</p>'; return; }
+  $('#actions').innerHTML = `<button class="secondary" data-r="refresh">${icon('history')}Check now</button>`;
+  $('#subtitle').textContent = 'Find out if a recall or CDSCO alert affects the equipment in your hospital.';
   if (!recallData) {
     container.innerHTML = `<div class="panel recall-loading"><span class="spinner"></span><div><h2>Checking your equipment…</h2><p>Comparing ${data.equipment.length} devices with the latest recalls. This takes a few seconds.</p></div></div>`;
     loadRecalls();
@@ -94,22 +79,12 @@ function showRecalls(container){
   drawRecalls();
 }
 
-function chooser(){
-  return `<div class="panel chooser"><span class="chooser-icon">${icon('clinic')}</span>
-    <h2>Where is your hospital or clinic?</h2>
-    <p>Relay uses this to show the right regulator, links and recall sources. You can change it at any time from the top bar.</p>
-    <div class="chooser-options">
-      <button data-r="country" data-code="IN"><strong>India</strong><span>CDSCO alerts, manufacturer FSNs, and a US FDA cross-check for international brands</span></button>
-      <button data-r="country" data-code="US"><strong>USA</strong><span>Live US FDA recall database and manufacturer notices</span></button>
-    </div></div>`;
-}
-
 function drawRecalls(){
   const container = $('#view');
-  if (view() !== 'recalls' || !recallData || !data.country) return;
-  const r = recallData, s = r.summary, region = regionOf();
+  if (view() !== 'recalls' || !recallData) return;
+  const r = recallData, s = r.summary;
   const missing = data.equipment.filter(d => !d.manufacturer);
-  const tabs = [['equipment', 'Your equipment', s.attention || ''], ['notices', region.notices, r.notices.length || ''], ['feed', 'Latest FDA recalls', '']];
+  const tabs = [['equipment', 'Your equipment', s.attention || ''], ['notices', 'India notices', r.notices.length || ''], ['feed', 'Latest FDA recalls', '']];
   const status = r.online ? `Checked ${new Date(r.checked_at).toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'})} · Live US FDA data${r.notices.length ? ' + ' + r.notices.length + ' recorded notice' + (r.notices.length > 1 ? 's' : '') : ''}`
     : 'Offline: US FDA could not be reached. Showing recorded notices only. Try “Check now” later.';
   container.innerHTML = `
@@ -128,7 +103,7 @@ function drawRecalls(){
     <details class="panel legend-help"><summary>${icon('book')}What do recall classes and match types mean?</summary>
       <div class="legend-grid">${Object.entries(CLASS_INFO).map(([c, [color, word, text]]) => `<div>${classBadge(c)}<p>${esc(text)}</p></div>`).join('')}
       ${Object.entries(LEVEL_INFO).map(([, [color, text]]) => `<div>${chip(text, color)}<p>${{coral:'The recall lists your exact serial or lot number. Treat as affected.', purple:'Your model is named. Check the serial/lot ranges in the details.', grey:'Same maker and device type. Usually not yours, but worth a glance.'}[color]}</p></div>`).join('')}</div>
-      <p class="muted">Recalls come from the US FDA enforcement database and the notices your team records. CDSCO does not publish a data feed, so record its alerts in “${esc(region.notices)}”.</p></details>`;
+      <p class="muted">Recalls come from the US FDA enforcement database and the notices your team records. CDSCO does not publish a data feed, so record its alerts in “India notices”.</p></details>`;
 }
 
 function recallRow(m, device){
@@ -157,7 +132,7 @@ function equipmentTab(){
     const strong = d.matches.filter(m => m.level !== 'type' || m.review), weak = d.matches.filter(m => m.level === 'type' && !m.review);
     const open = d.matches.filter(m => !m.review && m.level !== 'type').length;
     return `<section class="panel device-recalls">
-      <div class="panel-head"><div class="asset">${'<span class="asset-mark">' + icon('device') + '</span>'}<span><strong>${esc(d.name)}</strong><small>${esc(d.asset_tag)} · ${esc(d.location)} · ${esc([d.manufacturer, d.model].filter(Boolean).join(' '))}${d.serial_number ? ' · SN ' + esc(d.serial_number) : ''}</small></span></div>
+      <div class="panel-head"><div class="asset">${artMark(d)}<span><strong>${esc(d.name)}</strong><small>${esc(d.asset_tag)} · ${esc(d.location)} · ${esc([d.manufacturer, d.model].filter(Boolean).join(' '))}${d.serial_number ? ' · SN ' + esc(d.serial_number) : ''}</small></span></div>
         <div class="head-side">${open ? badge(open + ' to review', 'coral') : badge('Reviewed', 'green')}<button class="link-btn" data-r="edit-details" data-device="${d.id}">Edit details</button></div></div>
       ${strong.map(m => recallRow(m, d)).join('')}
       ${weak.length ? `<details class="weak"><summary>${weak.length} other ${esc(d.manufacturer)} ${esc(d.name.toLowerCase())} recall${weak.length > 1 ? 's' : ''} from the last 3 years. Usually not yours; open to check.</summary>
@@ -168,15 +143,17 @@ function equipmentTab(){
   if (!recallData.summary.checked) return `<div class="panel empty-state"><span class="tile amber">${icon('device')}</span><h2>Add device details to start checking</h2>
     <p>Recalls name the manufacturer and model, so Relay needs them for each device. It takes about a minute: copy them from the label on each device.</p>
     <button class="primary" data-r="edit-details">${icon('plus')}Add details</button></div>`;
+  if (!recallData.online) return `<div class="panel empty-state"><span class="tile amber">${icon('alert')}</span><h2>FDA check not completed</h2>
+    <p>Recalls may be missing here. ${cards ? 'Matches found so far are below. ' : ''}Connect to the internet and choose <strong>Check now</strong>.</p></div>${cards}`;
   return `${cards || `<div class="panel empty-state"><span class="tile green">${icon('check')}</span><h2>No recalls found for your equipment</h2><p>Relay checks again whenever you open this page. Recorded notices are matched immediately.</p></div>`}
     ${clear.length ? `<div class="panel all-clear"><h2>${icon('check')}No recalls found</h2><div class="clear-list">${clear.map(d => `<span>${esc(d.name)} <small>${esc([d.manufacturer, d.model].filter(Boolean).join(' '))}</small></span>`).join('')}</div></div>` : ''}`;
 }
 
 function noticesTab(){
-  const region = regionOf(), notices = recallData.notices;
-  return `<div class="notice-intro panel"><div><h2>${esc(region.notices)}</h2>
-      <p>${esc(region.noticeHint)} arrive by email, letter or on the regulator's website. Add each one here and Relay instantly checks it against every device you own.</p>
-      <div class="source-links">${region.links.map(([label, url]) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('arrow')}</a>`).join('')}</div></div>
+  const notices = recallData.notices;
+  return `<div class="notice-intro panel"><div><h2>India notices</h2>
+      <p>CDSCO alerts and manufacturer field safety notices (FSNs) arrive by email, letter or on the regulator's website. Add each one here and Relay instantly checks it against every device you own.</p>
+      <div class="source-links">${NOTICE_LINKS.map(([label, url]) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('arrow')}</a>`).join('')}</div></div>
       <button class="primary" data-r="add-notice">${icon('plus')}Add notice</button></div>
     ${notices.length ? notices.map(n => {
       const hits = recallData.devices.filter(d => d.matches.some(m => m.key === 'NOTICE:' + n.id));
@@ -189,7 +166,7 @@ function noticesTab(){
         <div class="recall-actions">${n.url ? `<a class="link-btn" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Open notice ${icon('arrow')}</a>` : ''}
           ${hits.length ? `<span class="muted">${hits.map(d => esc(d.name)).join(', ')}</span>` : ''}
           <button class="link-btn danger" data-r="delete-notice" data-id="${n.id}">Remove</button></div></article>`;
-    }).join('') : `<div class="panel empty-state"><span class="tile purple">${icon('book')}</span><h2>No notices recorded yet</h2><p>When you receive a ${data.country === 'IN' ? 'CDSCO alert or a manufacturer field safety notice' : 'manufacturer recall letter'}, choose <strong>Add notice</strong>.</p></div>`}`;
+    }).join('') : `<div class="panel empty-state"><span class="tile purple">${icon('book')}</span><h2>No notices recorded yet</h2><p>When you receive a CDSCO alert or a manufacturer field safety notice, choose <strong>Add notice</strong>.</p></div>`}`;
 }
 
 function feedTab(){
@@ -199,7 +176,7 @@ function feedTab(){
     && (!query || [m.firm, m.product, m.reason, m.reference].join(' ').toLowerCase().includes(query)));
   return `<div class="toolbar"><input id="feed-search" placeholder="Search maker, product or reason" value="${esc(feedQuery)}" aria-label="Search recalls">
     <select id="feed-class" aria-label="Recall class">${['All', ...Object.keys(CLASS_INFO)].map(c => `<option ${c === feedClass ? 'selected' : ''}>${c}</option>`).join('')}</select>
-    ${data.country === 'IN' ? `<label class="check"><input type="checkbox" id="feed-india" ${feedIndia ? 'checked' : ''}>Only recalls that may reach India</label>` : ''}</div>
+    <label class="check"><input type="checkbox" id="feed-india" ${feedIndia ? 'checked' : ''}>Only recalls that may reach India</label></div>
     <p class="muted">The 30 most recent US FDA device recalls. Recalls that match your equipment appear under “Your equipment”.</p>
     ${rows.length ? rows.map(m => `<article class="panel recall-row">
       <div class="recall-tags">${classBadge(m.classification)}${indiaChip(m)}</div>
@@ -253,12 +230,10 @@ function detailsForm(only){
 }
 
 function noticeForm(){
-  const india = data.country === 'IN';
   modal('Add a recall notice', `<form class="form" data-rform="notice">
     <p>Enter what the notice says. Relay matches it against every device by manufacturer, model and serial/lot number.</p>
-    <div class="two"><label>Source<select name="source">${['CDSCO alert', 'Manufacturer notice (FSN)', 'Distributor notice', 'State health department', 'Other']
-      .filter(s => india || !['CDSCO alert', 'State health department'].includes(s)).map(s => `<option>${s}</option>`).join('')}</select></label>
-    <label>Reference number<input name="reference" maxlength="80" placeholder="${india ? 'e.g. FSN-2026-014' : 'e.g. FSCA-1234'}"></label></div>
+    <div class="two"><label>Source<select name="source">${['CDSCO alert', 'Manufacturer notice (FSN)', 'Distributor notice', 'State health department', 'Other'].map(s => `<option>${s}</option>`).join('')}</select></label>
+    <label>Reference number<input name="reference" maxlength="80" placeholder="e.g. FSN-2026-014"></label></div>
     <div class="two"><label>Manufacturer<input name="manufacturer" list="makers" maxlength="80" required></label>
     <label>Date issued<input type="date" name="issued_on" value="${data.as_of.slice(0, 10)}" max="${data.as_of.slice(0, 10)}" required></label></div>
     <datalist id="makers">${MAKERS.map(m => `<option value="${m}">`).join('')}</datalist>
@@ -284,11 +259,6 @@ document.addEventListener('click', async e => {
   const key = b.dataset.key, device = Number(b.dataset.device);
   try {
     switch (b.dataset.r) {
-      case 'country':
-        await post('settings', {country:b.dataset.code});
-        notify(`Region set to ${REGIONS[b.dataset.code].name}`);
-        await refresh(); updateRecallBadge(); if (!recallData) loadRecalls();
-        break;
       case 'refresh':
         b.disabled = true; b.innerHTML = `<span class="spinner small"></span>Checking…`;
         await loadRecalls(true); notify('Recall check complete');
