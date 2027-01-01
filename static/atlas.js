@@ -126,7 +126,7 @@ function atlasHome(){
 function atlasPage(){
   if(atlas.x===null)atlasHome();
   atlas.layer=null;
-  return panel('Hospital map',(account.central?ent('site','Enrol hospital'):'')+ent('tiles',atlas.online?'Hide map tiles':'Load OpenStreetMap')+ent('home-map','Fit sites')+ent('assets-map','Equipment markers'),
+  return panel('Hospital map',(account.central?ent('site','Enrol hospital'):'')+ent('tiles',atlas.online?'Hide map tiles':'Load OpenStreetMap')+ent('home-map','Fit sites')+(view()==='network'?'':ent('assets-map','Equipment markers')),
     `<p>${data.field.sites.length} mapped · Loading tiles shares the visible map area with OpenStreetMap. Hospital markers stay in Relay.</p>
     <div class="osm-frame"><div id="osm-window" tabindex="0" aria-label="Hospital map"></div>
     <div class="osm-controls">${ent('plus-map','+')}${ent('minus-map','−')}</div>
@@ -144,11 +144,13 @@ async function toggleMapEquipment(b){
   }catch(err){notify(err.message);}finally{b.disabled=false;}
 }
 function equipmentMarkers(g){
+  if(view()==='network'&&liveBook)return networkPin(g);
   if(!atlas.layer)return g.ids.length>1?g.ids.length:icon('clinic');
   const tally=g.ids.flatMap(id=>atlas.layer.get(id)||[]);
   return `<span class="${tally.some(d=>d.issues)?'marker-alert':''}">${tally.length}</span>`;
 }
 function atlasDevices(id){
+  if(view()==='network'&&liveBook)return networkSite(id);
   if(!atlas.layer)return '';
   return '<details open><summary>Equipment</summary>'+ (atlas.layer.get(id)||[]).map(d=>{
     const link=id===data.hospital.id?deviceAnchor(d.id):

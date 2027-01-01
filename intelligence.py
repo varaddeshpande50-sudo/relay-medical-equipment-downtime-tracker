@@ -141,7 +141,9 @@ def summarize(payload):
     request=Request('https://api.openai.com/v1/responses',headers={
         'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'},
         data=json.dumps(dict(model=os.getenv('RELAY_OPENAI_MODEL','gpt-4.1-mini'),store=False,
-            instructions=('Compare repair and replacement from the INR paise figures. The forecast adds the quote '
+            instructions=('Explain this aggregate equipment query in two sentences. Intent is a filter, hours is a minimum '
+                          'downtime threshold, total is matching units. No clinical guidance or actions.'
+                          if 'intent' in payload else 'Compare repair and replacement from the INR paise figures. The forecast adds the quote '
                           'to one repeat of last year’s repair costs. Explain uncertainty, missing costs and '
                           'the need for human review. No safety clearance. Three sentences.'
                           if 'forecast_paise' in payload else 'Summarize equipment repair history in three concise sentences. Use only these counts. '

@@ -49,7 +49,7 @@ function focusBlock(){
     <div class="focus-copy"><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
       isAdmin()&&top?.risk.score?`<button class="link-btn" data-detail="${top.id}">Highest review score · ${esc(top.name)} (${top.risk.score}/100) ${icon('arrow')}</button>`:''}</div>
-    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${ctl('tv','TV mode')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
+    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${hubBtn('assistant','Ask Relay')}${hubBtn('brief','Executive slides')}${ctl('tv','TV mode')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
 }
 function setDashboard(){
   const v=$('#view');
@@ -225,6 +225,7 @@ function signForm(f){
     'Submit for review','signoff',v=>({fault_id:f.id,summary:v.summary,work:!!v.work,checks:!!v.checks,records:!!v.records}));
 }
 function approveForm(f){
+  if(devices.get(f.equipment_id)?.quarantine)return modal('Safety quarantine',holdAlert());
   const c=caseFor(f);
   if(c&&c.stage!=='Approved')return notify(c.stage==='Rejected'?'Return this repair for correction.':'Complete regional review in Approvals first.');
   if(!approveReady(f))return notify('Technician sign-off and admin approval are required.');
@@ -245,7 +246,7 @@ function policyForm(){
 function taskCard(f){
   const d=devices.get(f.equipment_id);
   return `<article class="job" data-card="${f.id}" draggable="${!!canWrite()&&!f.closed}">
-    <div>${priorityBadge(f.priority)} <small>#${f.id}</small></div>
+    <div>${priorityBadge(f.priority)} ${d.quarantine?badge('Quarantined','coral'):''} <small>#${f.id}</small></div>
     <button class="tile-name" data-tool="inspect" data-id="${f.id}">${esc(d.name)}</button>
     <small>${esc(d.asset_tag)} · ${esc(d.location)}</small><p>${esc(f.description)}</p>
     <small>${esc(ownerName(f))} ${f.overdue?' · Overdue':''}</small>
@@ -271,8 +272,8 @@ function taskViews(){
     return tab+head+`<div class="split"><div>${selected.map(taskCard).join('')||'No matching tasks'}</div>
       <div>${cur?taskPanel(cur):''}</div></div></section>`;
   }
-  return tab+head+`<div class="kanban">${lanes.map(stage=>{
-    const items=selected.filter(f=>f.stage===stage);
+  return tab+head+boardTools()+`<div class="kanban">${lanes.map(stage=>{
+    const items=selected.filter(f=>f.stage===stage&&boardMatch(f)).sort((a,b)=>Number(devices.get(b.equipment_id).quarantine)-Number(devices.get(a.equipment_id).quarantine));
     return `<div class="lane" data-lane="${stage}"><h3>${stage} · ${items.length}</h3>
       ${items.map(taskCard).join('')||'<small>No tasks</small>'}</div>`;
   }).join('')}</div></section>`;
@@ -280,6 +281,7 @@ function taskViews(){
 function moveTask(f,stage){
   if(!f||f.closed||!canWrite())return;
   if(stage===f.stage)return;
+  if(stage==='Resolved'&&devices.get(f.equipment_id)?.quarantine)return notify('Open Safety & training for inspection and clearance first.');
   if(stage==='Resolved')return approveForm(f);
   if(pendingReview(f)){
     if(!isAdmin())return notify('Waiting for administrator review.');
@@ -313,7 +315,7 @@ function searchAll(){
   paletteKeys(input);input.oninput();input.focus();
 }
 function morePages(){
-  modal('Workspace',`<div class="details">${Object.entries(views).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
+  modal('Workspace',`<div class="details">${Object.entries(views).filter(([k])=>isAdmin()||!['treasury','network'].includes(k)).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
     ${command('account','Account')}${command('search','Search')}</div>`);
 }
 function wallMode(){

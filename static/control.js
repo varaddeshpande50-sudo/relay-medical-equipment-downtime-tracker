@@ -359,11 +359,12 @@ function startScreen(){
   document.documentElement.requestFullscreen?.().catch(()=>{});
 }
 function stopScreen(){
-  clearInterval(screenTimer);$('#relay-screen')?.remove();
+  executiveMode=false;clearInterval(screenTimer);$('#relay-screen')?.remove();
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
 }
 function paintScreen(step){
   const el=$('#relay-screen');if(!el)return;
+  if(executiveMode)return executiveSlides(el,step);
   screenIndex=(screenIndex+step)%3;
   const selected=[data.equipment,data.equipment.filter(d=>d.open),data.equipment.filter(needsService)][screenIndex];
   const title=['Fleet by department','Out of service or in repair','Maintenance due'][screenIndex];

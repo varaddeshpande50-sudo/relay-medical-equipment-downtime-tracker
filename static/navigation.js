@@ -2,11 +2,12 @@
 
 const navGroups={
   Operations:['overview','command','inbox','tasks','orders','handover','planner','maintenance'],
+  'Enterprise 3':['campus','network','assurance3','treasury'],
   Enterprise:['quality','fleet','field','desk','usage','procurement','governance','atlas','builder'],
   Assets:['equipment','register','lifecycle','floor','supplies','purchasing','calibration','recalls'],
   Reports:['assurance','health','insights','costs','budget','events']
 };
-const navIcons={quality:'check',fleet:'layers',desk:'tool',usage:'clock',procurement:'box',governance:'shield',atlas:'clinic',builder:'layers',field:'device',command:"pulse",lifecycle:"history",assurance:"shield",register:"layers",health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
+const navIcons={campus:'layers',network:'clinic',assurance3:'shield',treasury:'book',quality:'check',fleet:'layers',desk:'tool',usage:'clock',procurement:'box',governance:'shield',atlas:'clinic',builder:'layers',field:'device',command:"pulse",lifecycle:"history",assurance:"shield",register:"layers",health:'pulse',orders:'book',budget:'layers',overview:'overview',inbox:'alert',tasks:'tool',handover:'arrow',planner:'calendar',
   maintenance:'clock',equipment:'device',floor:'clinic',supplies:'box',purchasing:'plus',calibration:'check',
   recalls:'shield',insights:'layers',costs:'book',events:'history'};
 function updateInbox(){
@@ -24,7 +25,7 @@ function initNav(){
   const pins=pinnedPages(), groups=pins.length?{Favourites:pins,...navGroups}:navGroups;
   const nav=$('.rail nav'), scroll=nav.scrollTop;
   nav.innerHTML=Object.entries(groups).map(([group,pages])=>`<details data-group="${group}" ${preference('group-'+group,true)?'open':''}>
-    <summary title="${group}">${group}</summary>${pages.map(key=>{
+    <summary title="${group}">${group}</summary>${pages.filter(key=>isAdmin()||!['treasury','network'].includes(key)).map(key=>{
       const name=views[key][0], pinned=pins.includes(key);
       return `<div class="nav-row"><a href="#${key}" title="${esc(name)}" aria-label="${esc(name)}">${icon(navIcons[key])}${esc(name)}</a>
         <button data-pin="${key}" aria-pressed="${pinned}" title="${pinned?'Unpin':'Pin'} ${esc(name)}">${pinned?'★':'☆'}</button></div>`;

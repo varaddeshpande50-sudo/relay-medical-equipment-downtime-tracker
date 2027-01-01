@@ -7,6 +7,9 @@ import monitoring
 import governance
 import regional_review
 import quality
+import assurance
+import treasury
+import distribution
 import icons
 import intake
 import fieldwork
@@ -47,6 +50,8 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/hub.js': ('hub.js','text/javascript'),
+    '/hub.css': ('hub.css','text/css'),
     '/control.js': ('control.js','text/javascript'),
     '/control.css': ('control.css','text/css'),
     '/signal.js': ('signal.js','text/javascript'),
@@ -97,6 +102,9 @@ HOSPITAL_ROUTES.update(fieldwork.ROUTES)
 HOSPITAL_ROUTES.update(intake.ROUTES)
 HOSPITAL_ROUTES.update(regional_review.ROUTES)
 HOSPITAL_ROUTES.update(quality.ROUTES)
+HOSPITAL_ROUTES.update(assurance.ROUTES)
+HOSPITAL_ROUTES.update(treasury.ROUTES)
+HOSPITAL_ROUTES["/api/depot"]="Updated zonal stock"
 HOSPITAL_ROUTES['/api/closure-code']='Requested closure verification'
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
@@ -182,10 +190,12 @@ def dashboard(db, days, now):
     daily = {beginning.date() + timedelta(days=i): 0 for i in range(days)}
     capacity = working_minutes([(beginning,now)],beginning,now,shifts,holidays=holidays)
     retired = []
+    holds=operations.holds(db)
     lent=dict(db.execute('SELECT equipment,loan FROM lent_assets'))
     for device in devices:
         device['loan']=lent.get(device['id'])
         key = device['id']
+        device['quarantine']=key in holds
         retired_at = device['retired_at']
         end = min(datetime.fromisoformat(retired_at),now) if retired_at else now
         device['minutes'] = working_minutes(intervals[key], beginning, end, shifts, None if retired_at else daily, holidays)
@@ -264,7 +274,7 @@ def event_time(data):
 def record(db, route, data, user):
     if not isinstance(data, dict):
         raise ValueError('Send a JSON object.')
-    if route in ('/api/transfer','/api/equipment/edit'):
+    if route in ('/api/transfer','/api/equipment/edit') and not (route=='/api/transfer' and data.get('kind')=='Return'):
         operations.block_dispatch(db,workshop.number(data.get('equipment_id')))
     if route[5:] in planning.ACTIONS:
         return planning.change(db,route[5:],data,user)
@@ -350,6 +360,8 @@ def record(db, route, data, user):
     note = field(data, 'note', 500)
     if route == '/api/faults':
         device = data.get('equipment_id')
+        if data.get('safety') is True:
+            priority='Critical'
         if type(device) is not int or not db.execute('SELECT id FROM equipment WHERE id=?', (device,)).fetchone():
             raise ValueError('Choose an existing device.')
         fid = db.execute('INSERT INTO faults(equipment_id,started_at,description,priority) VALUES(?,?,?,?)',
@@ -357,6 +369,8 @@ def record(db, route, data, user):
         if data.get('photo'):
             workshop.attach(db,device,user['id'],'photo',data['photo'],fid)
         data['fault_id']=fid
+        if data.get('safety') is True:
+            assurance.hold(db,fid,user['id'])
         if data.get('cause'):
             planning.change(db,'cause',data,user)
         if data.get('owner') is not None:
@@ -455,6 +469,45 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             elif method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
+            elif method=='POST' and route=='/api/ivrs':
+                with closing(connect(path)) as db,db:
+                    db.execute('BEGIN IMMEDIATE')
+                    body=json.dumps(assurance.ivrs(db,branch,auth.read_json(env),record)).encode()
+            elif method=='POST' and route=='/api/ask':
+                data=auth.read_json(env)
+                if user.get('central'):
+                    network=distribution.network(primary,branch,user,connect)
+                    sites=network['sites']
+                    missing=network['missing']
+                else:
+                    with closing(connect(path)) as db:
+                        with closing(connect(primary)) as root:
+                            reserved={r[0] for r in root.execute("SELECT equipment FROM loans WHERE lender=? AND stage='Approved'",(branch,))}
+                        fleet,demand=distribution.census(db,reserved)
+                    sites=[dict(name=env.get('relay.name','Primary hospital'),fleet=fleet,demand=demand)]
+                    missing=[]
+                answer=distribution.answer(sites,data.get('question'))
+                preview={k:answer[k] for k in ('intent','hours','total','sites')}
+                preview['hospitals_with_matches']=len(answer['results'])
+                if data.get('confirm') is True:
+                    with closing(connect(path)) as db:
+                        if not intelligence.ai_enabled(db) or preview!=data.get('preview'):
+                            raise ValueError('Disabled or updated results. Ask again.')
+                    answer['summary']=intelligence.summarize(preview)
+                    with closing(connect(path)) as db,db:
+                        auth.audit(db,user['id'],'Requested network explanation',answer['intent'])
+                body=json.dumps(dict(answer,preview=preview,missing=missing)).encode()
+            elif method=='GET' and route=='/api/network':
+                body=json.dumps(distribution.network(primary,branch,user,connect)).encode()
+            elif method=='GET' and route in ('/api/check','/api/seal.svg'):
+                code=parse_qs(env.get('QUERY_STRING','')).get('code',[''])[0]
+                with closing(connect(path)) as db:
+                    cert=assurance.verify(db,code)
+                if route=='/api/seal.svg':
+                    body=qr_svg('RELAY3-'+code)
+                    content_type='image/svg+xml'
+                else:
+                    body=json.dumps(cert).encode()
             elif method=='GET' and route=='/api/oversight':
                 month=parse_qs(env.get('QUERY_STRING','')).get('month',[None])[0]
                 body=json.dumps(governance.report(primary,branch,user,connect,month)).encode()
@@ -508,6 +561,9 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN')
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
+                        result['hub']=assurance.report(db,user)
+                        if user['role']=='Admin':
+                            result['hub'].update(treasury.report(db,primary,branch,connect))
                         result['quality']=quality.report(db)
                         result['quality']['limits']=regional_review.limits(db)
                         result['field']=fieldwork.summary(db)
@@ -608,7 +664,13 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN IMMEDIATE')
                     context=regional_review.check(db,route,data,user,primary,branch)
                     if route in HOSPITAL_ROUTES:
-                        if route in regional_review.ROUTES:
+                        if route in assurance.ROUTES:
+                            assurance.save(db,route,data,user)
+                        elif route in treasury.ROUTES:
+                            treasury.save(db,route,data,user,primary,branch,connect)
+                        elif route=='/api/depot':
+                            distribution.depot(db,data,user,primary,branch)
+                        elif route in regional_review.ROUTES:
                             regional_review.save(db,route,data,user,primary,branch)
                         elif route in quality.ROUTES:
                             quality.save(db,route,data,user)

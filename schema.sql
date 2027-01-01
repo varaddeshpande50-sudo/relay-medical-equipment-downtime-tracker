@@ -463,3 +463,62 @@ CREATE TABLE IF NOT EXISTS service_evidence (
 CREATE TABLE IF NOT EXISTS checked_plans (
     equipment INTEGER PRIMARY KEY REFERENCES equipment(id)
 );
+
+-- Enterprise 3.0. Each hospital owns its own human decisions and training records.
+CREATE TABLE IF NOT EXISTS safety_flags (
+ fault INTEGER PRIMARY KEY REFERENCES faults, reporter INTEGER REFERENCES users,
+ inspection TEXT, technician INTEGER REFERENCES users, inspected TEXT,
+ decision TEXT, admin INTEGER REFERENCES users, cleared TEXT
+);
+CREATE TABLE IF NOT EXISTS training (
+ id INTEGER PRIMARY KEY, device INTEGER REFERENCES equipment, course TEXT, attendees TEXT,
+ trainer INTEGER REFERENCES users, held TEXT, renewal TEXT, document INTEGER REFERENCES documents
+);
+CREATE TABLE IF NOT EXISTS inspections (
+ id INTEGER PRIMARY KEY, device INTEGER REFERENCES equipment, due TEXT, period TEXT,
+ lead INTEGER REFERENCES users, findings TEXT, document INTEGER REFERENCES documents, inspected TEXT,
+ remedy TEXT, fixed TEXT, action_by INTEGER REFERENCES users, verified TEXT, reviewer INTEGER REFERENCES users,
+ ruling TEXT, UNIQUE(device,period)
+);
+CREATE TABLE IF NOT EXISTS attestations (
+ code TEXT PRIMARY KEY, kind TEXT, source INTEGER, approver INTEGER REFERENCES users,
+ issued TEXT DEFAULT(datetime('now','localtime')), digest TEXT, revoked TEXT, reason TEXT,
+ UNIQUE(kind,source)
+);
+CREATE TABLE IF NOT EXISTS calls (
+ external TEXT PRIMARY KEY, ticket INTEGER UNIQUE REFERENCES helpdesk, callback TEXT,
+ completed TEXT, outcome TEXT, operator INTEGER REFERENCES users
+);
+CREATE TABLE IF NOT EXISTS buildings (
+ floor TEXT PRIMARY KEY COLLATE NOCASE, building TEXT, level INTEGER
+);
+CREATE TABLE IF NOT EXISTS capital (
+ device INTEGER PRIMARY KEY REFERENCES equipment, year INTEGER, cost INTEGER, rationale TEXT,
+ actor INTEGER REFERENCES users, approved_by INTEGER REFERENCES users, decision TEXT, reviewed TEXT
+);
+CREATE TABLE IF NOT EXISTS incentive_reviews (
+ id INTEGER PRIMARY KEY, vendor INTEGER REFERENCES vendors, quarter TEXT, snapshot TEXT,
+ creator INTEGER REFERENCES users, reviewer INTEGER REFERENCES users, decision TEXT, note TEXT,
+ stamp TEXT DEFAULT(datetime('now','localtime')), reviewed TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_award ON incentive_reviews(vendor,quarter)
+ WHERE decision IS NULL OR decision='Approve';
+CREATE TABLE IF NOT EXISTS anomaly_reviews (
+ fingerprint TEXT PRIMARY KEY, reviewer INTEGER REFERENCES users, verdict TEXT, reason TEXT,
+ stamp TEXT DEFAULT(datetime('now','localtime'))
+);
+-- Only used in the primary book.
+CREATE TABLE IF NOT EXISTS depots (
+ id INTEGER PRIMARY KEY, zone TEXT COLLATE NOCASE, sku TEXT COLLATE NOCASE,
+ name TEXT, balance INTEGER CHECK(balance>=0), minimum INTEGER, UNIQUE(zone,sku)
+);
+CREATE TABLE IF NOT EXISTS depot_log (
+ id INTEGER PRIMARY KEY, depot INTEGER REFERENCES depots, qty INTEGER, destination INTEGER,
+ reference TEXT, actor TEXT, sent TEXT DEFAULT(datetime('now','localtime')), received TEXT, receiver TEXT
+);
+
+CREATE TABLE IF NOT EXISTS classes (
+ id INTEGER PRIMARY KEY, device INTEGER REFERENCES equipment, course TEXT, planned TEXT,
+ lead INTEGER REFERENCES users, creator INTEGER REFERENCES users, completed INTEGER UNIQUE REFERENCES training
+);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_schedule ON classes(lead,planned) WHERE completed IS NULL;

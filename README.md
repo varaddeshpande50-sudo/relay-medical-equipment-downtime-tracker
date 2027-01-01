@@ -4,6 +4,50 @@
 
 Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. Teams can assign repairs, follow critical deadlines, compare repair spending and review upcoming warranty and contract renewals. Relay also flags potential recall matches for review.
 
+## Relay Enterprise 3.0
+
+Stop Relay and back up the main SQLite file and its complete branch folder together. Test this upgrade on copies first. Restart with the same database path and open each hospital once to upgrade its tables. Keep the previous version and backup for rollback. No new runtime dependencies are required. The figures and thresholds below are planning assumptions, not official Rajasthan policies. Relay operates independently of government portals.
+
+### Actions for the hospital team
+
+1. **Safety & training → Flag safety risk** or tick **Critical safety flag** on a fault. Saving a flag creates a Critical fault and immediately blocks restoration, general bookings, new usage records, checkout, transfer and retirement. A high priority alone does not indicate a safety flag. Offline drafts take effect only after sync. Follow the hospital's physical isolation procedure separately. The flag is a software hold. Each flag requires a technician's recorded inspection followed by a different hospital admin's clearance. The device stays down until all repairs are closed using normal approvals. Existing reservations are not cancelled automatically.
+2. **Quarterly inspections** allows one scheduled inspection per asset per calendar quarter. Assign a technician to submit findings and evidence, record corrective action or why none is required, then have a hospital admin verify. Use a separate safety flag for a critical risk.
+3. **Practical training** schedules a trainer, records attendance for a device and saves an attendance sheet or photo. Completed training can also be logged directly with a renewal date. Keep patient information out of attachments and notes.
+4. **Verify certificate** accepts the QR from printed training or inspection certificates or the code below it. An admin approves issuance and can revoke a certificate. Sign in to the issuing hospital to verify against the live record. Compare the printed contents with the verified data. The code is a lookup, so copying a valid code onto a different document cannot validate the altered text. An HMAC covers the code, source data, evidence checksum, approver and issue date. Edits to registered device names or tags can also cause a mismatch. The local default key is saved with the database and does not protect against someone who can replace both. For a separate key, set a stable secret in `RELAY_CERT_KEY` **before first issuance**, keep it outside the database and back it up separately. Changing it invalidates previous checks. This is internal verification, not a government digital signature.
+5. **Tasks → Board** supports drag-and-drop and the Move button. Filter by quarantine, critical, late or unassigned and inspect the safety badge. Review and resolution still use the authorised forms.
+
+### Network, warehouses and capital
+
+6. **Live network** uses registered hospital coordinates, outage counts, demand gaps and nearby available alternatives. Select a marker to inspect the hospital. Distances are straight-line estimates. Unmapped sites are listed separately. Optional OpenStreetMap tiles require network access and share the visible map area. Data refreshes about every 30 seconds while the page is active. Local admins see their own site. The central Super Admin can see multiple sites.
+7. **Redistribution suggestions** compare the latest department forecasts with matching eligible device names or models. The local ranking uses utilisation over 30 days plus distance in kilometres divided by 20. Devices above 30% use are excluded. Missing use and location receive conservative ordering weights of 50 and 500 km respectively and remain labelled unknown. The planner reserves at least one matching unit in the donor department and respects recorded forecast needs. Review actual availability, compatibility, transport and workload. Open the sending hospital and request a transfer. The existing Lifecycle approval, dispatch and receipt process remains manual.
+8. **Zonal warehouses** lets the primary Super Admin receive parts by zone and SKU and dispatch to hospitals. The hospital admin confirms receipt once to update the local stock ledger. Reorder suggestions cover the last 90 days of issues plus minimum reserve, less stock on hand.
+9. **Financial review → Quarterly incentives** uses closed vendor orders with resolution clocks in a completed calendar quarter. Configure the required percentage of orders, fraction of allowed time and rebate percentage for each calculation. Submitted proposals use confirmed penalties less reversals. Resolve pending appeals first. An admin records the decision after reviewing the calculation. No money moves.
+10. **Purchasing signals** identifies similar invoice references at the same hospital, unit prices over 150% of the median after two prior receipts and three same-day orders for the same item and supplier. Review source documents. An alert is a prompt for investigation. Record an explanation or escalation for manual follow-up.
+11. **Five-year capital plan** covers April–March financial years. The starting estimate uses purchase year plus seven, floored at the current financial year, with the recorded replacement price or purchase cost. Review missing information, set a proposed year and price and manually approve or reject the plan. Projections and approvals are shown separately. No purchase is placed.
+
+### Display and reporting
+
+12. **3D campus** shows live room markers. Map rooms using the location recorded for each device. Assign named floors to buildings and levels. Floor names are hospital-wide, so use distinctive labels such as East G and West G. Orbit by dragging or using the controls. Select an equipment pin to open its history. The room directory includes all devices even when more than eight share a room. Unmapped locations use a schematic preview, not measured building geometry.
+13. **Ask Relay** answers read-only inventory, outage duration, availability, shortage and quarantine queries locally using keyword and registered equipment matching. Try “Which hospitals have ventilators down over 24 hours?” Check the displayed matching terms. Available here means eligible for transfer. Optional OpenAI explanations use the existing AI setting and key. Review and confirm the counts first. Only the intent and numerical aggregates are sent, excluding the original question, hospital names, asset details and call records.
+14. **Executive slides** rotates through readiness, open complaints, working hours lost, demand and admin capital projections every 12 seconds. Pause, go back, advance or exit with Escape. Reports reflect the current hospital.
+
+### Call centre and IVRS
+
+15. **Safety & training → Call centre** schedules callbacks and logs outcomes against service desk tickets. Relay can receive an authenticated JSON submission from a separately configured IVRS gateway. It does not host a phone number or dial calls. Configure a dedicated enabled technician using `RELAY_IVRS_OPERATOR_0` (account email) and a unique random secret of at least 32 characters in `RELAY_IVRS_TOKEN_0`. For branch 1 use suffix `_1` and route `/b1/api/ivrs`. Never put tokens in the browser, URLs or source code. Use the configured HTTPS host when connecting a provider. The endpoint rejects missing credentials.
+
+Gateway request for the primary hospital
+
+```http
+POST /api/ivrs
+Authorization: Bearer <hospital gateway token>
+Content-Type: application/json
+
+{"call_id":"provider-001","asset_tag":"MON-01","caller":"Ward B","issue":"Display fault","safety":false}
+```
+
+Optional `timestamp` and `callback` use hospital local time in `YYYY-MM-DDTHH:MM`. A successful response includes `ticket` and `fault_id` for the gateway to read back. Retries with the same call ID return the original ticket with `duplicate` set to true. Set `safety` to the JSON boolean true only when the caller has explicitly reported a critical safety risk. The gateway should handle voice menus and announcements.
+
+
 ## Relay Enterprise 2.0
 
 Before upgrading, stop the server and back up the main database and its branch folder together. Start Relay with the existing database path. The schema upgrades automatically. Signed repairs and outstanding committee approvals at enrolled hospitals enter the new review queue once, when the database first opens. Open each branch after upgrading.

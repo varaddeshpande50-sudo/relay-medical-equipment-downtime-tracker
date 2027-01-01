@@ -2,6 +2,14 @@
 
 // Translate interface copy locally, without replacing form nodes or submitting translated values.
 const hindiCopy={
+  '3D campus':'3D परिसर','Hospital explorer':'अस्पताल दृश्य','Live network':'लाइव नेटवर्क',
+  'Safety & training':'सुरक्षा और प्रशिक्षण','Financial review':'वित्तीय समीक्षा','Safety quarantine':'सुरक्षा रोक',
+  'Quarantined':'उपयोग पर रोक','Flag safety risk':'सुरक्षा जोखिम दर्ज करें','Training':'प्रशिक्षण',
+  'Quarterly inspections':'त्रैमासिक निरीक्षण','Schedule inspection':'निरीक्षण तय करें','Verify certificate':'प्रमाणपत्र सत्यापित करें',
+  'Log training':'प्रशिक्षण दर्ज करें','Schedule training':'प्रशिक्षण तय करें','Practical training':'व्यावहारिक प्रशिक्षण',
+  'Ask Relay':'रिले से पूछें','Executive slides':'समीक्षा प्रस्तुति','Call centre':'कॉल सेंटर',
+  'Five-year capital plan':'पंचवर्षीय पूंजी योजना','Quarterly incentives':'त्रैमासिक प्रोत्साहन',
+  'Zonal warehouses':'क्षेत्रीय गोदाम','Purchasing signals':'खरीद संकेत','Room directory':'कक्ष सूची',
   'Quality & loans':'गुणवत्ता और उधार','Saved views':'सहेजे गए दृश्य','Fleet views':'उपकरण दृश्य','TV mode':'टीवी मोड',
   'Annual inventory audit':'वार्षिक भौतिक सत्यापन','Regional reviews':'क्षेत्रीय समीक्षा','Review deadlines':'समीक्षा समय सीमा',
   'Emergency loans':'आपातकालीन उधार','Repair or replace?':'मरम्मत या बदलाव?','Track repair':'मरम्मत की स्थिति',

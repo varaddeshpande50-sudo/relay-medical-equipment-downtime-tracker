@@ -61,7 +61,7 @@ function statusBoard(){
     <div class="board-grid">${list.filter(d=>boardFilter==='all'||stateOf(d)===boardFilter).map(d => {
       const state = stateOf(d), info = down.get(d.id);
       return `<article class="device-tile ${state}">
-        <div class="tile-top"><span class="asset-mark">${icon('device')}</span><span class="state-pill"><i></i>${state === 'up' ? 'Working' : state === 'repair' ? 'In repair' : 'Down'}</span></div>
+        <div class="tile-top"><span class="asset-mark">${icon('device')}</span><span class="state-pill"><i></i>${d.quarantine ? 'Quarantined' : state === 'up' ? 'Working' : state === 'repair' ? 'In repair' : 'Down'}</span></div>
         <button class="tile-name" data-detail="${d.id}">${esc(d.name)}</button>
         <small>${esc(d.asset_tag)} · ${esc(d.location)}</small>
         <p class="tile-note">${info ? `${priorityBadge(info.priority)} <strong>Unavailable ${downFor(info.since)}</strong> · ${esc(info.problem)}` : 'Working normally'}</p>

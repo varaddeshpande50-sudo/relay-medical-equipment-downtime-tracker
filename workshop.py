@@ -69,8 +69,12 @@ def approve(db, ids, actor, data):
         raise ValueError('Submit the repair checklist for administrator approval.')
     if not isinstance(ids,list) or not ids or any(type(i) is not int for i in ids):
         raise ValueError('Choose the faults to restore.')
+    from operations import check_hold
     required = strict(db)
     for fid in ids:
+        device=db.execute('SELECT equipment_id FROM faults WHERE id=?',(fid,)).fetchone()
+        if device:
+            check_hold(db,device[0])
         if db.execute("""SELECT 1 FROM custody c JOIN faults f ON c.equipment_id=f.equipment_id
                    WHERE f.id=? AND c.kind='Gate pass' AND c.returned IS NULL""",(fid,)).fetchone():
             raise ValueError('Confirm equipment return before restoring service.')

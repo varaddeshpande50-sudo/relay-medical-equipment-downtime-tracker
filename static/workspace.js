@@ -29,6 +29,7 @@ function priorityBadge(priority){
 
 function restoreForm(deviceId){
   const d=devices.get(deviceId);
+  if(d.quarantine)return modal('Safety quarantine',holdAlert());
   const open=data.faults.filter(f=>f.equipment_id===deviceId&&!f.closed);
   if (!open.length) { notify('This device has no open faults.'); return; }
   if(!open.every(approveReady)){

@@ -7,6 +7,7 @@ import sqlite3
 import dispatch
 from downtime import working_minutes
 from maintenance import calendar_date
+import operations
 from operations import active
 from workshop import number, text, open_fault
 
@@ -45,6 +46,8 @@ def book(db,d,uid):
         device=open_fault(db,fid)
     if device is not None:
         active(db,device)
+        if fid is None:
+            operations.check_hold(db,device)
         if db.execute('SELECT 1 FROM lent_assets WHERE equipment=?',(device,)).fetchone():
             raise ValueError('Equipment is on loan.')
     if tech is not None:

@@ -33,6 +33,7 @@ def save(db,route,d,user,record):
     elif route=='/api/usage':
         device=number(d.get('equipment_id'))
         operations.active(db,device)
+        operations.check_hold(db,device)
         day=calendar_date(d.get('day'))
         if day>date.today():
             raise ValueError('Cannot log future usage.')

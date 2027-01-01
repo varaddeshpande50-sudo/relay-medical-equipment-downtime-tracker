@@ -178,9 +178,9 @@ function findLabel(input){
   return [...data.equipment,...data.retired].find(d=>d.label_code===code);
 }
 
-function scanForm(onScan=d=>detail(d.id),raw=false){
-  modal('Scan equipment', `<form class="form" id="scan-form">
-    <label>Label code or scanned link<input name="code" autofocus required autocomplete="off" placeholder="Enter the 12-character code"></label>
+function scanForm(onScan=d=>detail(d.id),raw=false,certificate=false){
+  modal(certificate?'Verify certificate':'Scan equipment', `<form class="form" id="scan-form">
+    <label>Label code or scanned link<input name="code" autofocus required autocomplete="off" placeholder="${certificate?'RELAY3-…':'Enter the 12-character code'}"></label>
     <button type="submit" class="primary">${raw?'Verify label':'Open history'}</button>
     <button type="button" class="secondary" id="scan-camera">Use camera</button>
     <video muted autoplay playsinline hidden></video>

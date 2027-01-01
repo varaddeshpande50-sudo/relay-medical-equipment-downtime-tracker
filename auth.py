@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import time
 
-ADMIN_ONLY = {'/api/review-clock','/api/loan','/api/ruling','/api/stocktake','/api/form-settings','/api/responses','/api/site','/api/officer','/api/invoice','/api/custody','/api/supply','/api/closure-code','/api/district','/api/contract','/api/shipment','/api/assessment','/api/evidence','/api/departments','/api/branch','/api/budget','/api/skills','/api/ladder','/api/import','/api/ai-settings','/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
+ADMIN_ONLY = {'/api/seal','/api/building','/api/depot','/api/capital','/api/reward','/api/anomaly','/api/network','/api/review-clock','/api/loan','/api/ruling','/api/stocktake','/api/form-settings','/api/responses','/api/site','/api/officer','/api/invoice','/api/custody','/api/supply','/api/closure-code','/api/district','/api/contract','/api/shipment','/api/assessment','/api/evidence','/api/departments','/api/branch','/api/budget','/api/skills','/api/ladder','/api/import','/api/ai-settings','/api/order','/api/receive','/api/lead','/api/room','/api/parts','/api/reject','/api/approval-policy','/api/escalation', '/api/backups', '/api/team', '/api/audit', '/api/schedule', '/api/holidays', '/api/retire',
               '/api/settings', '/api/notices/delete'}
 ROLES = ('Admin', 'Technician', 'Viewer')
 SESSION_SECONDS = 8 * 3600
@@ -140,7 +140,7 @@ def read_json(env):
     if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
         raise ValueError('Use application/json.')
     length = int(env.get('CONTENT_LENGTH') or 0)
-    limit = 5700000 if env.get('PATH_INFO') in ('/api/maintenance','/api/faults','/api/repairs','/api/calibration','/api/document','/api/responses','/api/invoice','/api/lifecycle','/api/import') else 131072
+    limit = 5700000 if env.get('PATH_INFO') in ('/api/course','/api/round','/api/maintenance','/api/faults','/api/repairs','/api/calibration','/api/document','/api/responses','/api/invoice','/api/lifecycle','/api/import') else 131072
     if not 0 < length <= limit:
         raise ValueError('Request is empty or too large.')
     data = json.loads(env['wsgi.input'].read(length))
@@ -173,6 +173,12 @@ def protect(app, path, connect, setup_code, https_host=None):
             env['wsgi.url_scheme']='https'
         elif host and not re.fullmatch(r'(localhost|127\.0\.0\.1)(:\d+)?',host.lower()):
             return reply('403 Forbidden',error='Use localhost or 127.0.0.1.')
+        if route=='/api/ivrs' and method=='POST':
+            secret=os.getenv(f"RELAY_IVRS_TOKEN_{env.get('relay.branch',0)}",'')
+            token=env.get('HTTP_AUTHORIZATION','')
+            if len(secret)<32 or not secrets.compare_digest(token.encode(),('Bearer '+secret).encode()):
+                return reply('403 Forbidden',error='IVRS gateway unavailable.')
+            return app(env,start)
         if method=='POST' and (env.get('HTTP_X_RELAY')!='1' or
                 (env.get('HTTP_ORIGIN') and env['HTTP_ORIGIN']!=env.get('wsgi.url_scheme','http')+'://'+host)):
             return reply('403 Forbidden',error='Reopen Relay and retry.')
@@ -299,7 +305,7 @@ def protect(app, path, connect, setup_code, https_host=None):
                 if route=='/api/branch' and (primary or not central):
                     return reply('403 Forbidden',error='Use the primary Super Admin workspace.')
                 if (route in ADMIN_ONLY and user['role']!='Admin') or (
-                        method=='POST' and user['role']=='Viewer' and not vendor and not regional and route not in ('/api/mobile-pass','/api/alert')):
+                        method=='POST' and user['role']=='Viewer' and not vendor and not regional and route not in ('/api/mobile-pass','/api/alert','/api/ask')):
                     return reply('403 Forbidden',error='Your role cannot perform this action.')
                 env['relay.user'] = public
                 env['relay.session'] = token

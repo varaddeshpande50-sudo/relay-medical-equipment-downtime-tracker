@@ -39,7 +39,17 @@ def restore(db, data, stamp, note):
                    [(i,stamp,note) for i in ids])
 
 
+def holds(db):
+    return {r[0] for r in db.execute('SELECT equipment_id FROM safety_flags s JOIN faults f ON s.fault=f.id WHERE s.admin IS NULL')}
+
+
+def check_hold(db,key):
+    if key in holds(db):
+        raise ValueError('Quarantined. Technician inspection and hospital admin clearance required.')
+
+
 def block_dispatch(db,key,retiring=False):
+    check_hold(db,key)
     if db.execute('SELECT 1 FROM lent_assets WHERE equipment=?',(key,)).fetchone():
         raise ValueError('Confirm the hospital loan return first.')
     if db.execute("""SELECT 1 FROM custody WHERE equipment_id=? AND returned IS NULL
