@@ -39,9 +39,9 @@ Use fictional data for this local portfolio demo. Anyone with direct access to t
 
 ### Landing page and Overview tabs
 
-Signed-out visitors see a landing page with a background video, then four slides: Down, Repair, Checked and Ready. The video, Blue Silk from MotionSites, loads from the internet. Without a connection the page draws moving ribbons instead. The card on the first screen shows three sample devices in 3D: choose one and drag to turn it. After the first sign-in on a computer, Relay opens the sign-in form directly. Scanned QR links also skip the welcome page. The Overview is split into sliding tabs: Summary, Devices, Downtime and Activity. Click a tab, use the arrow keys or swipe on a phone. **Customize** hides or reorders the blocks inside each tab.
+Signed-out visitors see Relay's own pages with four tabs: Equipment floor, Repairs, Checks and Service dates. The pictures use sample data. Four slides follow: Down, Repair, Checked and Ready, each with a 3D device. Everything loads from this computer. After the first sign-in on a computer, Relay opens the sign-in form directly. Scanned QR links also skip the welcome page. The Overview is split into sliding tabs: Summary, Devices, Downtime and Activity. Click a tab, use the arrow keys or swipe on a phone. **Customize** hides or reorders the blocks inside each tab.
 
-The welcome page layout is based on the Smoothie Slider prompt from [MotionSites](https://motionsites.ai/?prompt=smoothie-slider). Its device drawings are original. Its font, Bricolage Grotesque, uses the SIL Open Font License 1.1.
+The four slides are based on the Smoothie Slider prompt from [MotionSites](https://motionsites.ai/?prompt=smoothie-slider). The 3D devices are original. The font, Bricolage Grotesque, uses the SIL Open Font License 1.1.
 
 ### 3D equipment
 
@@ -49,9 +49,15 @@ The welcome page layout is based on the Smoothie Slider prompt from [MotionSites
 
 Relay picks the picture from the device's name, for example "infusion", "ventilator" or "X-ray". Other names get a general equipment cart. The pictures show the device type, not the exact make and model. The models are drawn in `static/equipment3d.js` with [Three.js](https://threejs.org) r170 (MIT License), stored in `static/three.module.min.js`, so they work offline. Browsers without WebGL keep the simple icons.
 
+### Menu and phone home
+
+The menu has seven items. **Maintenance** holds the Maintenance, Calibration and Compliance tabs, and its number counts overdue actions. **Reports** holds Insights, Costs & coverage and Event log. Old links to these pages still work.
+
+On phones, Overview starts with the number of working devices, then the most urgent device, **Report a problem** and **Shift handover**.
+
 ### Hindi
 
-Choose **हिन्दी** beside the Light and Dark buttons. The choice is saved in that browser. Menus, main pages, the report form and common faults change to Hindi. Names, notes, saved records, the handover note, PDFs and some detailed help text stay as they are. Choosing a common fault saves it in English so that reports stay consistent. Ask a Hindi-speaking biomedical engineer to check the wording before hospital use.
+Choose **हिन्दी** beside the Light and Dark buttons. The choice is saved in that browser. Menus, pages, forms, dates and common faults change to Hindi. Device names, wards, notes, FDA text, the handover note, the project guide and PDFs stay as they are. Choosing a common fault saves it in English so that reports stay consistent. Ask a Hindi-speaking biomedical engineer to check the wording before hospital use.
 
 ### Daily helpers
 
