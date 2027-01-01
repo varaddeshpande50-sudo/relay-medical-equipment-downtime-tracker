@@ -1,7 +1,7 @@
 'use strict';
 
 // Only public offline resources are persisted. Signed-in responses always use the network.
-const version='relay-field-v1';
+const version='relay-field-v4';
 const shell=['/offline.html','/relay-icon.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(shell)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{

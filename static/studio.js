@@ -49,7 +49,7 @@ function focusBlock(){
     <div class="focus-copy"><small>${title} · ${esc(account.name)}</small><h2>${detailText}</h2>
     ${tech?open.slice(0,3).map(f=>`<button class="link-btn" data-detail="${f.equipment_id}">#${f.id} ${esc(devices.get(f.equipment_id).name)} · ${f.priority}</button>`).join(' '):
       isAdmin()&&top?.risk.score?`<button class="link-btn" data-detail="${top.id}">Highest review score · ${esc(top.name)} (${top.risk.score}/100) ${icon('arrow')}</button>`:''}</div>
-    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}${hubBtn('assistant','Ask Relay')}${hubBtn('brief','Executive slides')}${ctl('tv','TV mode')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
+    <div class="tile-actions">${editGrid?hospitalAction('grid','Finish layout'):command('widgets','Customize')}<a class="secondary small" href="#builder4">My dashboard</a>${hubBtn('assistant','Ask Relay')}${hubBtn('brief','Executive slides')}${ctl('tv','TV mode')}${command('wall','Full screen')}</div>${roleFocus()}</section>`;
 }
 function setDashboard(){
   const v=$('#view');
@@ -302,20 +302,20 @@ function bulkForm(){
     'Assign selected','bulk-assign',v=>({owner:+v.owner||null,items:items.filter(f=>v['task-'+f.id]).map(f=>({id:f.id,owner:f.owner}))}));
 }
 function searchAll(){
-  modal('Search & commands',`<div class="form"><input id="global-input" aria-label="Search" placeholder="Assign repair, receive stock, or find a device…">
+  modal('Search & commands',`<div class="form"><input id="global-input" aria-label="Search" placeholder="Try down equipment in ICU or open critical faults…">
     <div class="details" id="global-results"></div></div>`);
   const input=$('#global-input');
-  const rows=[...paletteActions(),...Object.entries(views).map(([id,[title]])=>[title,`<a class="secondary" href="#${id}">${title}</a>`]),
+  const rows=[...paletteActions(),...Object.entries(views).filter(([k])=>isAdmin()||!['treasury','network','reports4'].includes(k)&&(k!=='tech4'||canWrite())).map(([id,[title]])=>[title,`<a class="secondary" href="#${id}">${title}</a>`]),
     ...[...devices.values()].map(d=>[[d.name,d.location,d.asset_tag,d.profile.department,d.coverage.vendor,d.serial_number,d.model].join(' '),
       `<button class="tile-name" data-detail="${d.id}">${esc(d.name+' · '+d.asset_tag)}</button>`]),
     ...data.faults.map(f=>['#'+f.id+' '+f.description+' '+ownerName(f),command('inspect','#'+f.id+' '+esc(f.description),f.id)]),
     ...(isAdmin()?data.shop.parts.map(p=>['receive stock '+p.sku+' '+p.name,command('receive','Receive stock · '+esc(p.sku),p.id)]):[]),
     ...data.shop.parts.map(p=>[p.sku+' '+p.name,`<a href="#supplies">${esc(p.sku+' · '+p.name)}</a>`])];
-  input.oninput=()=>$('#global-results').innerHTML=rows.filter(([v])=>v.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,40).map(r=>r[1]).join('')||'No matches';
+  input.oninput=()=>$('#global-results').innerHTML=search4(rows,input.value).slice(0,40).map(r=>r[1]).join('')||'No matches';
   paletteKeys(input);input.oninput();input.focus();
 }
 function morePages(){
-  modal('Workspace',`<div class="details">${Object.entries(views).filter(([k])=>isAdmin()||!['treasury','network'].includes(k)).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
+  modal('Workspace',`<div class="details">${Object.entries(views).filter(([k])=>isAdmin()||!['treasury','network','reports4'].includes(k)&&(k!=='tech4'||canWrite())).map(([key,[label]])=>`<a class="secondary" href="#${key}">${label}</a>`).join('')}
     ${command('account','Account')}${command('search','Search')}</div>`);
 }
 function wallMode(){

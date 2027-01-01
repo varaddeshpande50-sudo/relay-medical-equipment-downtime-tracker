@@ -95,17 +95,17 @@ function plannerPage(){
     return !staffFilter||staffFilter===t.id?badge(t.name+' · '+Number(hrs.toFixed(1))+' h','blue'):'';
   });
   return panel(shortDate(weekStart)+' – '+day(days[6]),op('week-back','‹')+op('week-today','Today')+op('week-forward','›')+
-    (canWrite()?op('book','Book equipment')+op('schedule','Plan work'):''),
+    (canWrite()?op('book','Book equipment')+op('schedule','Plan work')+hubBtn('suggest4','Suggest times'):''),
     `<div class="date-controls"><label>Week of <input id="week-date" type="date" value="${weekStart}"></label>
       <label>Technician <select id="staff-filter"><option value="0">Everyone</option>${options(data.technicians,t=>t.name,staffFilter)}</select></label></div>
     <div class="tile-actions">${workload.join('')}</div>
-    <div class="planner">${days.map((date,i)=>`<section class="day-col ${date===todayISO()?'current-day':''}">
+    <div class="planner">${days.map((date,i)=>`<section data-day4="${date}" class="day-col ${date===todayISO()?'current-day':''}">
       <b>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]} · ${date.slice(-2)}</b>
-      ${slots.filter(s=>s.start<addDays(date,1)+'T00:00'&&s.end>date+'T00:00').map(s=>`<article class="slot ${s.technician?'staff-slot':''}">
+      ${slots.filter(s=>s.start<addDays(date,1)+'T00:00'&&s.end>date+'T00:00').map(s=>`<article ${movable4(s)?`draggable="true" data-slot4="${s.id}"`:''} class="slot ${s.technician?'staff-slot':''}">
         <small>${clockRange(s)}</small><h4>${esc(s.title)}</h4><p>${esc(s.staff||s.booked_by)}</p>
         ${s.equipment_id?`<button class="link-btn" data-detail="${s.equipment_id}">${esc(devices.get(s.equipment_id).asset_tag)}</button>`:''}
         ${s.fault_id?command('inspect','#'+s.fault_id,s.fault_id):''}
-        ${isAdmin()||[s.creator,s.technician].includes(account.id)&&canWrite()?op('cancel-slot','Cancel',s.id,'link-btn'):''}</article>`).join('')||'<small>Available</small>'}
+        ${movable4(s)?hubBtn('move4','Move',s.id):''}${isAdmin()||[s.creator,s.technician].includes(account.id)&&canWrite()?op('cancel-slot','Cancel',s.id,'link-btn'):''}</article>`).join('')||'<small>Available</small>'}
       ${canWrite()?op('day-book','+ Book',date,'link-btn'):''}</section>`).join('')}</div>
       <small>Clinic local time · overlapping slots for a device or technician are blocked.</small>`);
 }

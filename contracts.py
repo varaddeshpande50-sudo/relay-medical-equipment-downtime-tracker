@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from math import ceil
 
 from dispatch import parse_cost
+import standards
 from workshop import number, text
 
 
@@ -23,6 +24,12 @@ def configure(db,d,actor):
     title=text(d.get('name'),80)
     d['id']=db.execute("""INSERT INTO contracts(vendor,title,ack,attend,resolve,rate,cap,actor)
         VALUES(?,?,?,?,?,?,?,?)""",(vendor,title,*hours,parse_cost(d.get('rate')),parse_cost(d.get('cap')),actor)).lastrowid
+    if d.get('asset_rates') is True:
+        threshold,standard,premium=[parse_cost(d.get(k)) for k in ('threshold','standard','premium')]
+        if not threshold or not standard or premium<standard:
+            raise ValueError('Enter positive rates with a higher or equal premium rate.')
+        db.execute('INSERT INTO asset_rates VALUES(?,?,?,?,?)',
+                   (d['id'],threshold,standard,premium,number(d.get('deduction'),0,100)))
 
 
 def release(db,order,choice):
@@ -38,6 +45,14 @@ def release(db,order,choice):
         raise ValueError('Select a vendor contract for this order.')
     if choices:
         db.execute('INSERT INTO clocks(work_id,contract_id) VALUES(?,?)',(order['id'],choices[0]['id']))
+        rule=db.execute('SELECT * FROM asset_rates WHERE contract=?',(choices[0]['id'],)).fetchone()
+        if rule and vendor:
+            value=db.execute("""SELECT p.paid FROM asset_profiles p JOIN faults f ON f.equipment_id=p.equipment_id
+                             WHERE f.id=?""",(order['fault_id'],)).fetchone()
+            if not value or not value[0]:
+                raise ValueError('Record a positive purchase price on the equipment profile first.')
+            daily=rule['premium'] if value[0]>rule['threshold'] else rule['standard']
+            db.execute('INSERT INTO asset_quotes VALUES(?,?,?,?)',(order['id'],value[0],daily,rule['deduction']))
 
 
 def milestone(db,row,user,action):
@@ -71,7 +86,11 @@ def timers(db,now=None):
         # Charge only the largest delay, rounding up once, with a per-order ceiling.
         late=max(0,-min(s['seconds'] for s in steps))
         amount=min(r['cap'],ceil(late/3600)*r['rate']) if r['supplier_id'] else 0
-        result[r['work_id']]=dict(title=r['title'],steps=steps,breach=bool(late),
+        quote=standards.penalty(db,r['work_id'],start,late,r['cap'],
+                  datetime.fromisoformat(r['signed_at']) if r['signed_at'] else None)
+        if quote:
+            amount=quote['net']
+        result[r['work_id']]=dict(asset_quote=quote,title=r['title'],steps=steps,breach=bool(late),
             active=any(not s['done'] and s['seconds']<0 for s in steps),
             proposed=amount,decision=r['decision'],reason=r['reason'],amount=r['amount'],closed=r['state']=='Closed')
     return result
@@ -81,6 +100,8 @@ def decide(db,d,actor):
     key=number(d.get('id'))
     t=timers(db).get(key)
     decision=d.get('decision')
+    if t and t.get('asset_quote') and d.get('expected')!=t['proposed']:
+        raise ValueError('Review the updated standby deduction first.')
     if not t or not t['closed'] or not t['proposed'] or t['decision'] or decision not in ('Confirm','Waive'):
         raise ValueError('Select an unreviewed closed breach.')
     db.execute("""INSERT INTO assessments(work_id,decision,amount,reason,reviewer)

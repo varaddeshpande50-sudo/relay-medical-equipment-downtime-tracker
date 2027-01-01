@@ -522,3 +522,43 @@ CREATE TABLE IF NOT EXISTS classes (
  lead INTEGER REFERENCES users, creator INTEGER REFERENCES users, completed INTEGER UNIQUE REFERENCES training
 );
 CREATE UNIQUE INDEX IF NOT EXISTS staff_schedule ON classes(lead,planned) WHERE completed IS NULL;
+
+-- Enterprise 4.0. Sensors never write a fault without a staff decision.
+CREATE TABLE IF NOT EXISTS sensors(
+ id INTEGER PRIMARY KEY, device INTEGER REFERENCES equipment, channel TEXT UNIQUE, metric TEXT,
+ low REAL, high REAL, silence INTEGER, enabled INTEGER DEFAULT 1, created TEXT DEFAULT(datetime('now','localtime')),
+ seq INTEGER DEFAULT -1, value REAL, seen TEXT, state TEXT DEFAULT 'Waiting', origin TEXT);
+CREATE TABLE IF NOT EXISTS detections(
+ id INTEGER PRIMARY KEY, sensor INTEGER REFERENCES sensors, reason TEXT, detected TEXT,
+ decision TEXT, actor INTEGER REFERENCES users, decided TEXT, note TEXT, fault INTEGER REFERENCES faults);
+CREATE UNIQUE INDEX IF NOT EXISTS active_detection ON detections(sensor) WHERE decision IS NULL;
+CREATE TABLE IF NOT EXISTS readings(
+ id INTEGER PRIMARY KEY, sensor INTEGER REFERENCES sensors, value REAL, stamp TEXT);
+CREATE INDEX IF NOT EXISTS recent_sensor ON readings(sensor,id);
+CREATE TABLE IF NOT EXISTS coverage_checks(
+ custody INTEGER PRIMARY KEY REFERENCES custody, confirmed TEXT, actor INTEGER REFERENCES users, note TEXT, proof INTEGER REFERENCES documents);
+CREATE TABLE IF NOT EXISTS service_gaps(
+ id INTEGER PRIMARY KEY, fault INTEGER REFERENCES faults, department TEXT, start TEXT,
+ stop TEXT, impact TEXT, recovery TEXT, actor INTEGER REFERENCES users, closer INTEGER REFERENCES users);
+CREATE TABLE IF NOT EXISTS asset_rates(
+ contract INTEGER PRIMARY KEY REFERENCES contracts, threshold INTEGER, standard INTEGER, premium INTEGER, deduction INTEGER);
+CREATE TABLE IF NOT EXISTS asset_quotes(
+ work INTEGER PRIMARY KEY REFERENCES work_orders, basis INTEGER, daily INTEGER, deduction INTEGER);
+CREATE TABLE IF NOT EXISTS part_origins(
+ movement INTEGER PRIMARY KEY REFERENCES movements, maker TEXT, batch TEXT, serial TEXT, reference TEXT,
+ proof INTEGER REFERENCES documents, inspector INTEGER REFERENCES users);
+CREATE TABLE IF NOT EXISTS labs(
+ id INTEGER PRIMARY KEY, name TEXT, accreditation TEXT UNIQUE, expires TEXT, instrument TEXT, valid_until TEXT, proof INTEGER REFERENCES documents);
+CREATE TABLE IF NOT EXISTS lab_runs(
+ calibration INTEGER PRIMARY KEY REFERENCES calibrations, lab INTEGER REFERENCES labs);
+CREATE TABLE IF NOT EXISTS credentials(
+ id INTEGER PRIMARY KEY, vendor INTEGER REFERENCES vendors, category TEXT, reference TEXT, expires TEXT,
+ proof INTEGER REFERENCES documents, creator INTEGER REFERENCES users, reviewer INTEGER REFERENCES users, verdict TEXT, reason TEXT);
+CREATE TABLE IF NOT EXISTS field_checks(
+ inspection INTEGER PRIMARY KEY REFERENCES inspections, latitude REAL, longitude REAL, accuracy REAL,
+ recorded TEXT DEFAULT(datetime('now','localtime')), acknowledgement TEXT, photo INTEGER REFERENCES documents);
+CREATE TABLE IF NOT EXISTS dispatch_plans(
+ id INTEGER PRIMARY KEY, owner INTEGER REFERENCES users, recipient INTEGER REFERENCES users, area TEXT,
+ cadence TEXT, clock TEXT, enabled INTEGER DEFAULT 1, next_run TEXT, last_run TEXT, error TEXT, claim TEXT);
+CREATE TABLE IF NOT EXISTS report_history(
+ id INTEGER PRIMARY KEY, plan INTEGER REFERENCES dispatch_plans, stamp TEXT, status TEXT, period TEXT);

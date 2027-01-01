@@ -13,6 +13,8 @@ import sqlite3
 import hospitals
 import intelligence
 import backups
+import exports4
+import telemetry
 from dispatch import policy, due_at
 
 
@@ -80,6 +82,9 @@ def start(manager, connect):
     stop = threading.Event()
 
     children={}
+    primary=manager.path
+    codes={primary:0}
+    telemetry.start(primary,0,connect,stop)
 
     def run():
         while not stop.is_set():
@@ -88,6 +93,8 @@ def start(manager, connect):
                     for row in db.execute('SELECT id FROM branches'):
                         path=hospitals.database(manager.path,row[0])
                         if path.is_file() and path not in children:
+                            codes[path]=row[0]
+                            telemetry.start(path,row[0],connect,stop)
                             children[path]=backups.Backups(path,manager.folder.parent)
             except (sqlite3.Error,OSError,ValueError):
                 print('Could not read branch directory.')
@@ -105,6 +112,8 @@ def start(manager, connect):
                         manager.error = 'Daily backup failed. Check folder permissions and disk space.'
                     with db:
                         intelligence.escalate(db,datetime.now())
+                        telemetry.silence(db,datetime.now())
+                    exports4.deliver(db,datetime.now(),primary,codes[manager.path],connect)
                     deliver(db, datetime.now())
         except (sqlite3.Error, OSError, ValueError):
             print('Relay background job failed. Retrying in one minute.', flush=True)

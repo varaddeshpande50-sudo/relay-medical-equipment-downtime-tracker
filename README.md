@@ -4,6 +4,47 @@
 
 Relay is a local Python and SQLite web app that logs equipment faults, tracks repairs, and calculates how many working hours each device was unavailable. Teams can assign repairs, follow critical deadlines, compare repair spending and review upcoming warranty and contract renewals. Relay also flags potential recall matches for review.
 
+## Relay Enterprise 4.0
+
+### Upgrade and setup
+
+Stop the previous instance and make a copy of the database **and its complete .branches folder**. Test on copies before upgrading the originals. Install `python -m pip install -r requirements.txt` for PDF and Excel delivery, then run `python app.py --db PATH` with the same local database path. The command-line server upgrades the main database and existing branch databases on startup. Restore both backups together with the previous code to roll back. Use a single running Relay instance and set the server and staff devices to hospital time.
+
+Relay provides local operational summaries inspired by equipment monitoring workflows. It has no government portal connection or official filing function. Administrators must verify contract rates and reporting definitions. Do not store patient information. Sensor signals, recommendations, browser geolocation and acknowledgements are operational aids that require staff review.
+
+### Equipment and maintenance
+
+1. **Live sensors** lets admins pair a channel with a device, choose units and change thresholds. Abnormal readings or silence create a suspected failure with notifications in the inbox of active technicians and admins. Review and dismiss it or confirm the actual failure time to record downtime. A normal reading does not close a review or an existing fault. Simulation uses an isolated browser slider and sends no messages.
+2. **Standby verification** starts with a standby handover in Service desk. In Evidence, an admin checks compatibility, records findings and attaches proof. Return equipment in Service desk.
+3. **OEM parts** connects an issued part to its manufacturer, batch, optional serial number, invoice and evidence. Open Evidence after issuing stock against a fault.
+4. **Calibration laboratories** records accreditation, validity, a reference instrument and its expiry. Attach proof to a device and link completed calibrations in Evidence. Renewals use a unique reference.
+5. **Planner → Suggest times** ranks open one-hour windows. The local model uses median utilisation by weekday over the last 90 days, the prior year's fault count, service due date and technician load. Unknown usage defaults to 50% in ranking. It checks shifts, holidays and existing bookings over a 28-day window starting up to 14 days before service is due. An admin must approve a suggestion. Availability is checked again before saving.
+
+### Monitoring and finance
+
+6. **Asset-value penalties** are optional in Service agreements → Set terms. For a vendor contract, choose a purchase threshold, two daily INR rates, a maximum and a standby percentage. The asset price and applicable rate are fixed at work order approval. The largest milestone delay is rounded up to started days and capped once. Credit equals the capped amount times the percentage times the fraction of the release-to-signature period with verified standby coverage. The quote is advisory. An admin must confirm or waive it after closure. Relay does not move money.
+7. **Service continuity** tracks separate department interruption and recovery times. A standby handover or equipment repair does not automatically clear a department interruption.
+8. **Report delivery** offers downloads and scheduled PDF and Excel email summaries. Daily covers yesterday, weekly runs on Monday for the previous Monday to Sunday, monthly runs on day one for the previous calendar month. Reports show current active inventory, new faults, restorations, wall-clock device hours with overlapping faults counted once and department interruption hours. Hospital admins can send local results to enabled local admins. Only the primary Super Admin can schedule state or district figures to the Super Admin account. State includes all registered hospitals. District totals use assigned facilities. Set `RELAY_SMTP_HOST`, `RELAY_SMTP_USER`, `RELAY_SMTP_PASSWORD`, `RELAY_SMTP_FROM` and optionally `RELAY_SMTP_PORT` (implicit TLS, default 465). The server checks every minute while running. Failed attempts retry after 15 minutes. Missed intervals coalesce to the latest complete period. Review delivery history after outages. SMTP acceptance does not guarantee receipt.
+9. **Vendor compliance** records licences, insurance, accreditation and contract obligations. Admins attach and review proof. Expiry badges flag the next 30 days.
+10. **Safety & training → Photo & location** lets the assigned technician attest to an inspection with a JPEG or PNG, browser coordinates, accuracy, account identity and server timestamp. Use HTTPS or localhost and obtain permission for location. The electronic acknowledgement is an account record, not a digital signature.
+
+### Dashboard and mobile
+
+11. **3D campus** displays sensor rings, live room readings and device status. The schematic shows up to eight markers per room and lists the room's devices. Sensors refresh every five seconds on this page and Live sensors. The regular dashboard refresh updates fault status.
+12. **Search** uses local text ranking and synonyms across equipment, faults, suppliers and document metadata. Try “open critical faults”, “broken equipment in ICU” or “calibration documents”. There is no cloud processing or document content extraction.
+13. **Planner** supports dragging future bookings to another day or choosing Move to enter a new date and time. Review the change before saving. Conflicts keep the original reservation.
+14. **My dashboard** saves resizable, reorderable charts per browser, workspace and user. Choose from six data sources. The animated charts respect reduced motion.
+15. **Technician** opens QR reporting and the repair queue. Save offline tasks only on a private phone. The offline list contains fault numbers and tags and expires after 24 hours. Progress drafts sync on reopening online with the same account and workspace. New QR fault drafts require Outbox confirmation. Remove offline tasks when finished and clear any drafts before handing over a device.
+
+### Connecting a gateway
+
+Use one branch-specific configuration per hospital. Replace the trailing `0` with the numeric branch ID for a branch. Keep secrets out of source control and use an authenticated TLS broker with topic-level access controls. Configure the channel first and send a JSON object such as `{"channel":"pump_1","seq":42,"value":12.5}`. The sequence must be a persistent, strictly increasing nonnegative integer shared by all transports for that channel. Older or repeated messages are ignored. Relay assigns receipt times and keeps the latest 60 readings per channel. An alert opens once per transition with at most one pending review per channel. Recheck equipment independently if connectivity fails.
+
+- HTTP – configure `RELAY_TELEMETRY_TOKEN_0` with a unique random secret of at least 32 characters. POST `application/json` to `/api/telemetry` or `/b1/api/telemetry` for branch 1 with the matching `Authorization: Bearer <secret>`. Use HTTPS beyond localhost.
+- MQTT – set `RELAY_MQTT_HOST_0`, `RELAY_MQTT_USER_0` and `RELAY_MQTT_PASSWORD_0`. Optional settings are `RELAY_MQTT_PORT_0` (8883), `RELAY_MQTT_CA_0` (trusted CA file) and `RELAY_MQTT_TOPIC_0` (default `relay/0/readings`). Relay subscribes with MQTT 3.1.1 over verified TLS, clean session and an exact topic, accepting QoS 0 or 1. Publish without retention. Retained snapshots are ignored. There is no broker backlog replay guarantee.
+- Restart after changing environment variables. Test on a separate workspace before connecting operational devices. No sensor command or control channel is provided.
+
+
 ## Relay Enterprise 3.0
 
 Stop Relay and back up the main SQLite file and its complete branch folder together. Test this upgrade on copies first. Restart with the same database path and open each hospital once to upgrade its tables. Keep the previous version and backup for rollback. No new runtime dependencies are required. The figures and thresholds below are planning assumptions, not official Rajasthan policies. Relay operates independently of government portals.

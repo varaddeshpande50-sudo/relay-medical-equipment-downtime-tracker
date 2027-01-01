@@ -3,17 +3,31 @@
 <title>Relay · Offline</title>
 <style>
 *{box-sizing:border-box}body{background:#0d2838;color:#e6fff8;font:16px/1.55 system-ui;margin:0 auto;padding:20px;max-width:540px}
-input,button,textarea{display:block;font:inherit;border-radius:14px;margin:6px 0 16px;border:0;width:100%;padding:12px}
+input,button,textarea,select{display:block;font:inherit;border-radius:14px;margin:6px 0 16px;border:0;width:100%;padding:12px}
 button{background:#90f4d7;color:#123744;font-weight:bold}p{color:#b1d5de}video{max-width:100%}
 </style>
 <h1>Relay · Offline</h1><p id="status" role="status">Use Offline setup in Field tools while signed in to enable drafts.</p>
-<form hidden><label>QR code or scanned link<input required name="label" autocomplete="off"></label>
+<form hidden><label id="assignment" hidden>Offline tasks<select name="job"><option value="">Report new fault</option></select></label><label>QR code or scanned link<input required name="label" autocomplete="off"></label>
 <button type="button" id="camera" hidden>Scan QR</button><video muted playsinline hidden></video>
 <label>Fault details · No patient information<textarea required name="note" maxlength="500"></textarea></label>
 <button>Save draft</button></form><button id="retry">Reconnect</button>
 <script>
 const form=document.querySelector('form'),info=document.querySelector('#status'),camera=document.querySelector('#camera'),video=document.querySelector('video');
 const owner=JSON.parse(localStorage.getItem('relay-field:'+location.pathname)||'null');
+const job=form.elements.job;
+const packKey='relay-pack4:'+location.pathname;
+const pack=JSON.parse(localStorage.getItem(packKey)||'null');
+if(pack&&pack.expires<=Date.now())localStorage.removeItem(packKey);
+if(owner&&pack&&pack.workspace===owner.workspace&&pack.actor===owner.actor&&pack.expires>Date.now()&&pack.tasks.length){
+  document.querySelector('#assignment').hidden=false;
+  for(const t of pack.tasks)job.add(new Option('Progress · #'+t.id+' · '+t.tag,t.id));
+}
+job.onchange=()=>{
+  const progress=!!job.value;
+  form.elements.label.disabled=progress;
+  camera.hidden=progress||!window.BarcodeDetector||!navigator.mediaDevices;
+  form.elements.note.placeholder=progress?'Repair progress':'Fault details';
+};
 if(owner){
   form.hidden=false;info.textContent='Draft only. Review in Outbox after reconnecting.';
   if(window.BarcodeDetector&&navigator.mediaDevices)camera.hidden=false;
@@ -37,9 +51,10 @@ camera.onclick=async()=>{
 };
 form.onsubmit=e=>{
   e.preventDefault();stop();
+  if(job.value&&pack.expires<=Date.now()){info.textContent='Task list expired. Reconnect to refresh it.';return;}
   const code=form.elements.label.value.trim().match(/(?:^|\/)([a-f0-9]{12})$/i)?.[1];
   const note=form.elements.note.value.trim();
-  if(!code||!note){info.textContent='Enter a 12-character Relay code and fault details.';return;}
+  if((!code&&!job.value)||!note){info.textContent='Enter a 12-character Relay code and fault details.';return;}
   const reference=crypto.randomUUID(),now=new Date();
   const timestamp=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
   const open=indexedDB.open('relay-drafts',1);
@@ -47,9 +62,10 @@ form.onsubmit=e=>{
   open.onerror=()=>info.textContent='Storage blocked. Draft not saved.';
   open.onsuccess=()=>{
     const db=open.result,tx=db.transaction('reports','readwrite');
-    tx.objectStore('reports').add({...owner,route:'faults',reference,saved:Date.now(),label:code.toLowerCase(),
+    tx.objectStore('reports').add(job.value?{...owner,route:'repairs',reference,saved:Date.now(),
+      payload:{...owner,reference,timestamp,note,fault_id:+job.value,kind:'progress'}}:{...owner,route:'faults',reference,saved:Date.now(),label:code.toLowerCase(),
       payload:{...owner,reference,timestamp,note,priority:'Normal'}});
-    tx.oncomplete=()=>{db.close();form.reset();info.textContent='Saved. Reconnect and review in Outbox.';};
+    tx.oncomplete=()=>{db.close();form.reset();job.onchange();info.textContent='Saved. Reconnect and review in Outbox.';};
     tx.onabort=()=>{db.close();info.textContent='Draft not saved. Check available space.';};
   };
 };

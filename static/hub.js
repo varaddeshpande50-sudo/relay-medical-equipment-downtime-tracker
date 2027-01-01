@@ -52,7 +52,7 @@ function safetyPage(){
     ${panel('Quarterly inspections',isAdmin()?hubBtn('schedule','Schedule inspection'):'',
       hubList(h.inspections,r=>`<small>${r.period} · Due ${r.due} · Technician #${r.lead}</small>
        ${deviceAnchor(r.device)} ${badge(r.verified?'Verified':r.due<todayISO()?'Overdue':'Open',r.verified?'green':'amber')}
-       ${r.findings?`<p>${esc(r.findings)} · ${downloadFile(r.document,'Evidence')}</p>`:account.id===r.lead?hubBtn('findings','Submit findings',r.id):''}
+       ${r.findings?`<p>${esc(r.findings)} · ${downloadFile(r.document,'Evidence')}</p>`:account.id===r.lead?hubBtn('findings','Submit findings',r.id)+hubBtn('gps4','Photo & location',r.id):''}
        ${r.remedy?`<p>Action · ${esc(r.remedy)}</p>`:r.findings?hubBtn('correct','Record corrective action',r.id):''}
        ${r.verified?`<p>Verified · ${esc(r.ruling)}</p>${sealButton('Inspection',r.id)}`:r.remedy&&isAdmin()?hubBtn('accept','Verify action',r.id):''}`))}
     ${panel('Practical training',(isAdmin()?hubBtn('scheduleClass','Schedule training'):'')+hubBtn('course','Log training')+hubBtn('scan','Verify certificate'),
@@ -286,10 +286,10 @@ function campusPage(){
        <div class="cam3">${['yaw','tilt','zoom'].map((key,i)=>`<label>${['Rotate','Tilt','Zoom'][i]}
           <input type="range" data-orbit="${key}" min="${[-180,18,.6][i]}" max="${[180,70,2][i]}" step="${[1,1,.05][i]}" value="${c[key]}"></label>`).join('')}</div>
        <small>${c.building==='Unmapped'?'Preview only · map rooms to set actual floors':'Schematic · drag to orbit'} · refreshed ${esc(data.as_of.slice(11))}</small>
-      </div><aside><small>Room directory</small>
+      </div><aside><a href="#signals4">Live sensors</a><small id="twin-state4">Blue rings · connected channels<br>Red rings · check reading</small><small>Room directory</small>
       ${pick('room',shown.map(r=>r.name),c.room)}
       ${hubList(inRoom(c.room),d=>`<button class="link-btn" data-detail="${d.id}">${esc(d.asset_tag+' · '+d.name)}</button>
-        ${badge(d.quarantine?'Quarantined':d.loan?'On loan':d.status,d.open?'coral':d.loan?'amber':'green')}`,'No devices in this room.')}
+        ${badge(d.quarantine?'Quarantined':d.loan?'On loan':d.status,d.open?'coral':d.loan?'amber':'green')}<div data-twin4="${d.id}">${twin4(d.id)}</div>`,'No devices in this room.')}
       ${isAdmin()?hubBtn('position','Edit room'):''}
       <p><a href="#floor">Open 2D floor plan</a></p>
       <small>Green · available<br>Amber · loan or repair<br>Red · down or quarantined</small></aside>
@@ -320,7 +320,7 @@ function geometry(rooms){
         const [u,v]=p((i%4-Math.min(3,devicesHere.length-1)/2)*21,-14+Math.floor(i/4)*24,10);
         const color=d.quarantine?'#c0324e':d.loan||d.status==='In repair'?'#ed9b21':d.open?'#eb5159':'#047762';
         return `<g data-hub="unit" data-hkey="${d.id}"><title>${esc(d.asset_tag+' · '+d.status)}</title>
-          <path stroke="#174c50" stroke-width="2" d="M${u} ${v}v12"/><circle cx="${u}" cy="${v}" r="7" fill="${color}" stroke="white" stroke-width="2"/></g>`;
+          ${ring4(d.id,u,v)}<path stroke="#174c50" stroke-width="2" d="M${u} ${v}v12"/><circle cx="${u}" cy="${v}" r="7" fill="${color}" stroke="white" stroke-width="2"/></g>`;
       }).join('');
       const label=r.name.length>14?r.name.slice(0,13)+'…':r.name;
       return `<g data-hub="room3" data-hkey="${esc(r.name)}">${title}${faces}${polygon(top,active?'#90f5d8':'#def6f3',active?'#39ffcc':'#fff')}

@@ -20,6 +20,11 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const views = {
+  signals4:['Live sensors','Monitoring centre','Review abnormal readings and verify suspected failures.'],
+  standards4:['Evidence','Service & compliance','Track standby coverage, parts, laboratories and service interruptions.'],
+  reports4:['Report delivery','Government reporting','Download period summaries or schedule delivery.'],
+  builder4:['My dashboard','My dashboard','Build a personal view of this hospital.'],
+  tech4:['Technician','Technician workspace','Scan equipment and update assigned repairs.'],
   campus:['3D campus','Hospital explorer','Explore live equipment status by building, floor and room.'],
   network:['Live network','Hospital network','Review demand, potential transfers and zonal stock.'],
   assurance3:['Safety & training','Safety & training','Quarantine, inspections, training and verification.'],
@@ -218,7 +223,7 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  const extra={campus:campusPage,network:networkPage,assurance3:safetyPage,treasury:treasuryPage,quality:qualityPage,fleet:fleetPanel,desk:serviceDesk,usage:usagePage,field:fieldTools,procurement:procurementPage,governance:governancePage,atlas:atlasPage,builder:reportPage,command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
+  const extra={signals4:signalsPage4,standards4:standardsPage4,reports4:reportsPage4,builder4:builderPage4,tech4:technician4,campus:campusPage,network:networkPage,assurance3:safetyPage,treasury:treasuryPage,quality:qualityPage,fleet:fleetPanel,desk:serviceDesk,usage:usagePage,field:fieldTools,procurement:procurementPage,governance:governancePage,atlas:atlasPage,builder:reportPage,command:commandPage,lifecycle:lifecyclePage,assurance:assurancePage,register:sheetPage,health:intelligencePage,orders:ordersPage,budget:financePage,handover:handoverPage,planner:plannerPage,purchasing:purchasingPage,floor:floorPage,inbox:inboxPage};
   $('#view').innerHTML=extra[name]?extra[name]():name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?causeReport()+insightsPage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage();
   if(name==='overview'){
     setDashboard();
@@ -430,6 +435,6 @@ startRelay();
 setInterval(()=>{
   if(!account||['Vendor','Officer'].includes(account.role)||!navigator.onLine)return;
   if(document.hidden&&!preference('alerts-enabled',false))return;
-  const busy=document.activeElement?.matches('.campus3 input, .hub3 select')||document.hidden||editGrid||$('#dialog').open||['fleet','guide','recalls','command','register','builder','atlas','usage','governance','desk'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
+  const busy=document.activeElement?.matches('.campus3 input, .hub3 select')||document.hidden||editGrid||$('#dialog').open||['reports4','fleet','guide','recalls','command','register','builder','atlas','usage','governance','desk'].includes(view())||['search','filter','period','feed-search','trend-day'].includes(document.activeElement?.id);
   refresh(busy);
 },30000);

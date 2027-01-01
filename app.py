@@ -8,6 +8,10 @@ import governance
 import regional_review
 import quality
 import assurance
+import telemetry
+import appointments
+import standards
+import exports4
 import treasury
 import distribution
 import icons
@@ -50,6 +54,8 @@ from mobile import phone_server, lan_address
 
 ROOT = Path(__file__).resolve().parent
 STATIC = {
+    '/station.js': ('station.js','text/javascript'),
+    '/station.css': ('station.css','text/css'),
     '/hub.js': ('hub.js','text/javascript'),
     '/hub.css': ('hub.css','text/css'),
     '/control.js': ('control.js','text/javascript'),
@@ -106,6 +112,10 @@ HOSPITAL_ROUTES.update(assurance.ROUTES)
 HOSPITAL_ROUTES.update(treasury.ROUTES)
 HOSPITAL_ROUTES["/api/depot"]="Updated zonal stock"
 HOSPITAL_ROUTES['/api/closure-code']='Requested closure verification'
+HOSPITAL_ROUTES.update(telemetry.ROUTES)
+HOSPITAL_ROUTES.update(standards.ROUTES)
+HOSPITAL_ROUTES.update(appointments.ROUTES)
+HOSPITAL_ROUTES['/api/mail-plan']='Updated report schedule'
 POST_ROUTES = tuple(HOSPITAL_ROUTES) + tuple('/api/'+name for name in (workshop.ACTIONS | planning.ACTIONS)) + ('/api/cost', '/api/assign', '/api/coverage', '/api/escalation', '/api/backups',
                '/api/equipment', '/api/faults', '/api/repairs', '/api/schedule', '/api/corrections',
                '/api/settings', '/api/equipment/details', '/api/notices', '/api/notices/delete',
@@ -469,6 +479,25 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             elif method == 'GET' and route in STATIC:
                 filename, content_type = STATIC[route]
                 body = (ROOT / 'static' / filename).read_bytes()
+            elif method=='POST' and route=='/api/telemetry':
+                with closing(connect(path)) as db,db:
+                    db.execute('BEGIN IMMEDIATE')
+                    body=json.dumps(telemetry.ingest(db,auth.read_json(env),'HTTP')).encode()
+            elif method=='GET' and route in ('/api/live','/api/suggestions','/api/publication'):
+                q=parse_qs(env.get('QUERY_STRING',''))
+                with closing(connect(path)) as db:
+                    db.execute('BEGIN')
+                    if route=='/api/live':
+                        body=json.dumps(telemetry.live(db)).encode()
+                    elif route=='/api/suggestions':
+                        body=json.dumps(appointments.suggest(db,workshop.number(int(q.get('equipment_id',['0'])[0])))).encode()
+                    else:
+                        fmt=q.get('format',['pdf'])[0]
+                        report=exports4.report(db,datetime.now(),primary,branch,connect,user,
+                                               q.get('area',['Hospital'])[0],q.get('cadence',['Daily'])[0])
+                        body=exports4.render(report,fmt)
+                        content_type='application/pdf' if fmt=='pdf' else exports4.EXCEL
+                        headers.append(('Content-Disposition',f'attachment; filename="Relay-{report[1]}.{fmt}"'))
             elif method=='POST' and route=='/api/ivrs':
                 with closing(connect(path)) as db,db:
                     db.execute('BEGIN IMMEDIATE')
@@ -562,6 +591,13 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     result = dashboard(db, days, datetime.now())
                     if route=='/api/dashboard':
                         result['hub']=assurance.report(db,user)
+                        station=result['station']=standards.report(db,user)
+                        station['live']=telemetry.live(db)
+                        if user['role']!='Viewer':
+                            station['documents']=[dict(r) for r in db.execute('SELECT id,category,stamp,equipment_id FROM documents')
+                                                  if r['category']!='compliance' or user['role']=='Admin']
+                        if user['role']=='Admin':
+                            station['mail']=exports4.settings(db,user,branch)
                         if user['role']=='Admin':
                             result['hub'].update(treasury.report(db,primary,branch,connect))
                         result['quality']=quality.report(db)
@@ -625,7 +661,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                 did=int(parse_qs(env.get('QUERY_STRING','')).get('id',['0'])[0])
                 with closing(connect(path)) as db:
                     doc=db.execute('SELECT category,mime,payload FROM documents WHERE id=?',(did,)).fetchone()
-                if not doc:
+                if not doc or doc['category']=='compliance' and user['role']!='Admin':
                     raise ValueError('Unknown attachment.')
                 ext={'image/jpeg':'jpg','image/png':'png','application/pdf':'pdf'}[doc['mime']]
                 body=doc['payload']
@@ -664,7 +700,17 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
                     db.execute('BEGIN IMMEDIATE')
                     context=regional_review.check(db,route,data,user,primary,branch)
                     if route in HOSPITAL_ROUTES:
-                        if route in assurance.ROUTES:
+                        if route=='/api/channel':
+                            telemetry.configure(db,data)
+                        elif route=='/api/detection':
+                            telemetry.decide(db,data,user,record)
+                        elif route=='/api/mail-plan':
+                            exports4.save(db,data,user,branch)
+                        elif route in standards.ROUTES:
+                            standards.save(db,route,data,user)
+                        elif route in appointments.ROUTES:
+                            appointments.save(db,route,data,user)
+                        elif route in assurance.ROUTES:
                             assurance.save(db,route,data,user)
                         elif route in treasury.ROUTES:
                             treasury.save(db,route,data,user,primary,branch,connect)
@@ -763,7 +809,7 @@ def create_app(path, fetch=recalls.fetch_json, mobile_url=None, setup_code=None,
             status, body = '503 Service Unavailable', b'{"error":"File unavailable. Check storage permissions and space."}'
         except sqlite3.OperationalError:
             status, body = '503 Service Unavailable', b'{"error":"Database unavailable. Try again."}'
-        if content_type not in ('image/png','application/zip','application/pdf','application/octet-stream'):
+        if content_type not in (exports4.EXCEL,'image/png','application/zip','application/pdf','application/octet-stream'):
             content_type += '; charset=utf-8'
         headers.extend([('Content-Type', content_type),
                         ('Cache-Control', 'no-store'), ('Content-Length', str(len(body)))])
@@ -803,6 +849,10 @@ if __name__ == '__main__':
     initialize(args.db, demo=not args.empty)
     setup = None
     with closing(connect(args.db)) as db:
+        for code, in db.execute('SELECT id FROM branches').fetchall():
+            child=hospitals.database(args.db,code)
+            if child.is_file():
+                initialize(child,False,primary=args.db,branch=code)
         if not db.execute('SELECT 1 FROM users').fetchone():
             setup = secrets.token_urlsafe(12)
             print(f'First administrator setup code: {setup}', flush=True)

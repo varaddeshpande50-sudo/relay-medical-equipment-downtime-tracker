@@ -109,7 +109,7 @@ function deadlinePanel(w,vendor){
       <strong class="${s.seconds<0?'breached':''}" ${!s.done?'data-until="'+(Date.now()+1000*s.seconds)+'"':''}>${s.done?esc(s.done)+(s.seconds<0?' !':' ✓'):clockText(s.seconds)}</strong></p>`).join('')}
     ${t.breach?badge(t.active?'SLA breach':'Late milestone','coral'):''}
     ${canAct&&action?hospitalAction(action,action==='attend'?'Record attendance':'Acknowledge',w.id):''}
-    ${penaltyUI(w,vendor)}
+    ${!vendor?quote4(t.asset_quote):''}${penaltyUI(w,vendor)}
     ${t.proposed?`<p>${badge(t.decision||'Proposed penalty','amber')} ${rupees(t.amount??t.proposed)}</p>${esc(t.reason||'')}`:''}
     ${isAdmin()&&t.closed&&t.proposed&&!t.decision?regionButton('assess','Review penalty',w.id):''}</div>`;
 }
@@ -138,7 +138,7 @@ function assurancePage(){
   const orders=data.hospital.orders.filter(w=>w.sla);
   return panel('Service agreements',isAdmin()?regionButton('contract','Set terms'):'',
     '<p>Hours from release to acknowledgement, attendance and signed completion. Vendor proposals use the longest delay per order, rounded up to whole hours. No automatic deductions.</p>'+
-    data.region.contracts.map(c=>`<div class="job"><b>${esc(c.supplier||'Hospital default')} · ${esc(c.title)}</b><p>${c.ack} / ${c.attend} / ${c.resolve} h · ${rupees(c.rate)}/h · <span>Cap</span> ${rupees(c.cap)}</p></div>`).join(''))+
+    data.region.contracts.map(c=>`<div class="job"><b>${esc(c.supplier||'Hospital default')} · ${esc(c.title)}</b><p>${c.ack} / ${c.attend} / ${c.resolve} h · ${rupees(c.rate)}/h · <span>Cap</span> ${rupees(c.cap)}</p>${terms4(c.id)}</div>`).join(''))+
     panel('Vendor scorecards','',scorecards())+
     panel('Deadlines & reviews','<a href="#orders">Work orders</a>',`<div class="brief-grid">${orders.sort((a,b)=>Number(b.sla.active)-Number(a.sla.active)).map(w=>`<article class="brief">
       <b>${workNumber(w.id)} · ${esc(w.asset_tag)} · ${esc(w.supplier||'Internal team')}</b>${deadlinePanel(w,false)}</article>`).join('')}</div>`)+
@@ -159,9 +159,9 @@ document.addEventListener('click',e=>{
     'Save','district',v=>v);
   if(key==='contract')workflow('Set terms',regionalSelect('Scope','vendor','<option value="">Hospital default</option>'+options(data.hospital.vendors,v=>v.name))+
     inputField('Contract name','name')+numbered('Acknowledge (h)','ack',2)+numbered('Attend (h)','attend',8)+numbered('Resolve (h)','resolve',24)+
-    priceField('Penalty per started hour (₹)','rate')+priceField('Maximum per order (₹)','cap')+
+    priceField('Penalty per started hour (₹)','rate')+priceField('Maximum per order (₹)','cap')+rates4()+
     '<small>Saving the same vendor and contract name replaces future terms only. One default per hospital.</small>',
-    'Save','contract',v=>({...v,vendor:+v.vendor||null,ack:+v.ack,attend:+v.attend,resolve:+v.resolve}));
+    'Save','contract',v=>({...v,vendor:+v.vendor||null,ack:+v.ack,attend:+v.attend,resolve:+v.resolve,asset_rates:!!v.asset_rates,deduction:+v.deduction}));
   if(key==='assess')workflow('Review penalty',regionalSelect('Decision','decision','<option value="Waive">Waive</option><option value="Confirm">Confirm</option>')+
-    inputField('Reason','reason')+batchCheck('Record a final decision'),'Save','assessment',v=>({...v,id}));
+    inputField('Reason','reason')+batchCheck('Record a final decision'),'Save','assessment',v=>({...v,id,expected:data.hospital.orders.find(w=>w.id===id).sla.proposed}));
 });

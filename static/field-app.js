@@ -8,7 +8,7 @@ if(window.isSecureContext&&'serviceWorker' in navigator){
 }
 function fieldTools(){
   const tasks=data.faults.filter(f=>!f.closed&&(isAdmin()||f.owner===account.id));
-  return panel('Field tools',ent('install','Install Relay'),
+  return panel('Field tools',ent('install','Install Relay')+(canWrite()?'<a class="secondary" href="#tech4">Technician workspace</a>':''),
     `<div class="field-controls">${command('scan','Scan QR label')+ (canWrite()?button('fault','Report a problem','alert')+button('repair','Update repair','tool',false)+ent('usage','Log usage'):'')}
     ${ent('permission','Notifications')}${canWrite()?ent('field-offline','Offline setup'):''}</div>
     <p id="field-state">${navigator.onLine?'Online':'Offline'} · <span>Sync with Relay open</span></p>
@@ -36,7 +36,7 @@ async function fieldPreference(key){
   if(!ready?.active)return notify('Wait for installation, then retry.');
   const enabled=JSON.parse(localStorage.getItem(keyName)||'null');
   if(enabled?.actor===account.id&&enabled.workspace===data.workspace){
-    localStorage.removeItem(keyName);return notify('Offline entry disabled');
+    localStorage.removeItem(packKey4());localStorage.removeItem(keyName);return notify('Offline entry disabled');
   }
   if(!confirm('Allow offline drafts on this private device? Anyone using this browser can add drafts. Review them before sync.'))return;
   localStorage.setItem(keyName,JSON.stringify({actor:account.id,workspace:data.workspace}));
@@ -58,6 +58,6 @@ function checkFieldAlerts(){
   remember('last-notices',notices);
 }
 function clearFieldSetup(){
-  try{localStorage.removeItem(fieldKey());}catch{}
+  try{localStorage.removeItem(packKey4());localStorage.removeItem(fieldKey());}catch{}
 }
 window.addEventListener('online',()=>{if($('#field-state'))$('#field-state').textContent='Online · Sync with Relay open';});

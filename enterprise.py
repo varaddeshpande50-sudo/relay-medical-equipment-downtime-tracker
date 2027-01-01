@@ -37,6 +37,7 @@ def orders(db, vendor=None):
                 if row['appeal'] and row['appeal']['decision']=='Reverse':
                     row['sla'].update(amount=0,decision='Reversed')
             if vendor:
+                row['sla'].pop('asset_quote',None)
                 for attr in ('proposed','decision','reason','amount'):
                     row['sla'].pop(attr)
         if vendor:

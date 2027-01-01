@@ -81,7 +81,14 @@ def inspection(db,d,user):
         require(user,'Technician')
         if row['lead']!=uid:
             raise ValueError('Only the assigned technician can submit this inspection.')
-        doc=attach(db,row['device'],uid,'inspection',d.get('file'))
+        if d.get('field') is True:
+            import standards
+            if row['findings']:
+                raise ValueError('This inspection is already submitted.')
+            standards.field_check(db,d,user)
+            doc=db.execute('SELECT photo FROM field_checks WHERE inspection=?',(key,)).fetchone()[0]
+        else:
+            doc=attach(db,row['device'],uid,'inspection',d.get('file'))
         one(db.execute('UPDATE inspections SET findings=?,document=?,inspected=? WHERE id=? AND findings IS NULL',
                        (note,doc,stamp(),key)))
     elif action=='correct':
