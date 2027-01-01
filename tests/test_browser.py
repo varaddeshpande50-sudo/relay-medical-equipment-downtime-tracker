@@ -35,6 +35,25 @@ window.addEventListener('load',async()=>{
    document.querySelector('#global-input').dispatchEvent(new Event('input'));
    check(document.querySelector('#global-results [data-detail]'),'search');
    document.querySelector('#dialog').close();
+   document.querySelector('[data-tool="collapse"]').click();
+   check(document.body.classList.contains('menu-hidden'),'menu slides away');
+   document.querySelector('[data-tool="collapse"]').click();
+   check(!document.body.classList.contains('menu-hidden'),'menu returns');
+   check(document.querySelector('.device-tile .art-button[data-art="pump"][data-detail]'),'clickable device picture');
+   check(handoverText().includes('OUT OF SERVICE'),'handover lists unavailable devices');
+   document.querySelector('#language').click();
+   check(document.querySelector('nav a[href="#tasks"]').textContent.includes('काम'),'Hindi menu');
+   form('fault',5); await new Promise(r=>setTimeout(r,50));
+   check(document.querySelector('[data-quick="Occlusion alarm"]').textContent==='ऑक्लूज़न अलार्म','Hindi faults');
+   check(document.querySelector('[name=priority]').value==='Normal','saved values stay English');
+   document.querySelector('#dialog').close();
+   document.querySelector('#language').click();
+   check(document.querySelector('nav a[href="#tasks"]').textContent.includes('Tasks'),'English returns');
+   form('fault',5);
+   check(document.querySelector('.quick-faults').textContent.includes('Already reported'),'duplicate warning');
+   document.querySelector('[data-quick="Occlusion alarm"]').click();
+   check(document.querySelector('[data-form="fault"] textarea').value==='Occlusion alarm','quick fault fills the note');
+   document.querySelector('#dialog').close();
    location.hash='#tasks';
    await wait(()=>document.querySelectorAll('.lane').length===5);
    const job=document.querySelector('.job[draggable=true]');
@@ -47,7 +66,7 @@ window.addEventListener('load',async()=>{
    check(document.querySelector('.split .details'),'split view');
    document.querySelector('[data-mode-task="list"]').click();
    check(document.querySelector('.work-row'),'list view');
-   for (const [page,selector] of [['insights','.heat'],['calibration','.work-panel'],['supplies','.work-panel']]){
+   for (const [page,selector] of [['insights','.heat'],['compliance','.action-panel'],['maintenance','.service-list'],['calibration','.work-panel'],['supplies','.work-panel']]){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page && document.querySelector(selector));
    }
@@ -79,7 +98,7 @@ window.addEventListener('load',async()=>{
     const width=window.innerWidth;
     if(width>650 || getComputedStyle(document.querySelector('#mobile-nav')).display==='none')
       throw Error('Mobile navigation at '+width);
-    for(const page of ['overview','tasks','supplies','calibration','insights','equipment']){
+    for(const page of ['overview','tasks','compliance','maintenance','supplies','calibration','insights','equipment']){
       location.hash='#'+page;
       await wait(()=>document.body.dataset.view===page);
       if(document.documentElement.scrollWidth>width+1)

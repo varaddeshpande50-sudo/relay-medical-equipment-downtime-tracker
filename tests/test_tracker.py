@@ -371,11 +371,10 @@ class RecallAppTests(unittest.TestCase):
                                                           manufacturer='B. Braun', model='Infusomat Space'))[0], 201)
         self.device('MON-1')
 
-    def test_country_details_matches_and_review(self):
-        self.assertEqual(self.call('/api/settings', dict(country='FR'))[0], 400)
-        self.assertEqual(self.call('/api/settings', dict(country='IN'))[0], 201)
+    def test_details_matches_and_review(self):
+        self.assertEqual(self.call('/api/settings', dict(country='US'))[0], 404)
         status, report = self.call('/api/recalls')
-        self.assertEqual((status, report['country'], report['online']), (200, 'IN', True))
+        self.assertEqual((status, report['online']), (200, True))
         pump, monitor = (d for d in report['devices'] if d['asset_tag'] in ('INF-1', 'MON-1'))
         self.assertEqual([m['level'] for m in pump['matches']], ['model', 'type'])
         self.assertEqual(pump['matches'][0]['india'], 'listed')

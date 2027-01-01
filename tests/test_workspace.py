@@ -8,6 +8,7 @@ import io
 import json
 import os
 import tempfile
+import time
 import unittest
 
 from app import initialize, create_app, connect, dashboard
@@ -117,6 +118,49 @@ class AccessTests(Base):
             other.call('sign-in',dict(credential='token'),401)
         with self.assertRaises(ValueError):
             google_identity('bad','','')
+
+    def test_change_own_password(self):
+        self.bootstrap()
+        viewer = dict(email='view@example.com',password='viewer password 1')
+        self.root.call('team',dict(viewer,action='add',name='View',role='Viewer'),201)
+        here, there = Client(self.app), Client(self.app)
+        here.call('sign-in',viewer)
+        there.call('sign-in',viewer)
+        self.assertTrue(here.call('session')['user']['has_password'])
+        here.call('password',dict(current='wrong password 1',password='brand new pass 2'),400)
+        here.call('password',dict(password='brand new pass 2'),400)
+        here.call('password',dict(current=viewer['password'],password='short'),400)
+        here.call('password',dict(current=viewer['password'],password=viewer['password']),400)
+        there.call('dashboard')
+        here.call('password',dict(current=viewer['password'],password='brand new pass 2'))
+        here.call('dashboard')
+        there.call('dashboard',status=401)
+        there.call('sign-in',viewer,401)
+        there.call('sign-in',dict(viewer,password='brand new pass 2'))
+        Client(self.app).call('password',dict(password='brand new pass 3'),401)
+
+    def test_stay_signed_in_is_opt_in(self):
+        self.bootstrap()
+        for extra, seconds in (({},8*3600),(dict(remember='yes'),8*3600),(dict(remember=True),7*86400)):
+            client = Client(self.app)
+            client.call('sign-in',dict(self.login,**extra))
+            self.assertEqual(client.cookies['relay']['max-age'],str(seconds))
+            with closing(connect(self.path)) as db:
+                left = db.execute('SELECT max(expires) FROM sessions').fetchone()[0]-time.time()
+            self.assertAlmostEqual(left,seconds,delta=30)
+
+    def test_saved_google_client(self):
+        import auth
+        folder = self.path.parent
+        with patch.dict(os.environ):
+            os.environ.pop('RELAY_GOOGLE_CLIENT_ID',None)
+            auth.load_google_client(folder)
+            (folder/'google-client-id.txt').write_text('GOCSPX-secret')
+            auth.load_google_client(folder)
+            self.assertNotIn('RELAY_GOOGLE_CLIENT_ID',os.environ)
+            (folder/'google-client-id.txt').write_text('123-abc.apps.googleusercontent.com\n')
+            auth.load_google_client(folder)
+            self.assertEqual(os.environ['RELAY_GOOGLE_CLIENT_ID'],'123-abc.apps.googleusercontent.com')
 
     def test_logout_revokes_phone_pass(self):
         from auth import redeem
