@@ -152,7 +152,7 @@ function insightsPage(){
       <td>${hours(g.current)} h</td><td>${hours(g.previous)} h</td><td>${g.current>g.previous?'+':''}${hours(g.current-g.previous)} h</td></tr>`),'No departments yet.');
   const sorted=data.equipment.slice().sort((a,b)=>b.risk.score-a.risk.score);
   return `<section class="panel work-panel"><h2>Department downtime</h2>
-    <p class="muted">Working hours lost by weekday over ${data.days} days. Darker cells mean more hours. Monthly columns compare the same elapsed time in each month, capped at month end.</p>${heat}
+    <p class="muted">Working hours lost by weekday over ${data.days} days. Stronger colour means more hours. Monthly columns compare the same elapsed time in each month, capped at month end.</p>${heat}
     <small>Uses current departments and active equipment. Location fills in for missing departments.</small></section>
     <section class="panel work-panel"><h2>Equipment review</h2>
     <p class="muted">A higher score suggests a closer look at maintenance history. This is not a failure probability or clearance for use.</p>
@@ -196,13 +196,13 @@ function profileForm(d){
 }
 function suppliesPage(){
   const {parts,movements}=data.shop;
-  return `<section class="panel work-panel"><div class="work-head"><h2>${parts.filter(stockLow).length} parts at or below minimum</h2>
+  return `<section class="panel work-panel"><div class="work-head"><h2>${parts.filter(stockLow).length} part${parts.filter(stockLow).length===1?'':'s'} at or below minimum</h2>
     ${isAdmin()?command('new-part','Add part'):''}</div><p class="muted">Use parts from an open task to deduct stock and record usage.</p>
     ${table(['Part code','Description','On hand','Minimum','Status',''],parts.map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td>
       <td>${p.quantity}</td><td>${p.minimum}</td><td>${stockLow(p)?badge('Reorder','amber'):badge('In stock','green')}</td>
       <td>${isAdmin()?command('receive','Receive stock',p.id):''}</td></tr>`),'No spare parts registered.')}</section>
     <section class="panel work-panel"><h2>Stock history</h2><p>Latest 100 movements</p>
-    ${table(['Date','Part','Change','Task','Recorded by'],movements.map(m=>`<tr><td>${esc(m.stamp)}</td><td>${esc(m.sku)}</td>
+    ${table(['Date','Part','Change','Task','Recorded by'],movements.map(m=>`<tr><td>${timestamp(m.stamp.replace(' ','T'))}</td><td>${esc(m.sku)}</td>
       <td>${m.delta>0?'+':''}${m.delta}</td><td>${m.fault_id?'#'+m.fault_id:'Received'}</td><td>${esc(m.operator)}</td></tr>`),'No movements yet.')}</section>`;
 }
 function stockForm(kind,id){
@@ -351,15 +351,29 @@ function bulkForm(){
     'Assign selected','bulk-assign',v=>({owner:+v.owner||null,items:items.filter(f=>v['task-'+f.id]).map(f=>({id:f.id,owner:f.owner}))}));
 }
 function searchAll(){
-  modal('Search Relay',`<div class="form"><input id="global-input" aria-label="Search" placeholder="Device, asset tag, vendor, fault, part or page">
-    <div class="details" id="global-results"></div></div>`);
+  modal('Search Relay',`<div class="form"><input id="global-input" type="search" autocomplete="off" aria-label="Search" placeholder="Device, ward, part or page">
+    <div id="global-results" aria-live="polite"></div></div>`);
   const input=$('#global-input');
-  const rows=[...Object.entries(views).map(([id,[title]])=>[title,`<a class="secondary" href="#${id}">${title}</a>`]),
-    ...[...devices.values()].map(d=>[[d.name,d.location,d.asset_tag,d.profile.department,d.coverage.vendor,d.serial_number,d.model].join(' '),
-      `<button class="tile-name" data-detail="${d.id}">${esc(d.name+' · '+d.asset_tag)}</button>`]),
-    ...data.faults.map(f=>['#'+f.id+' '+f.description+' '+ownerName(f),command('inspect','#'+f.id+' '+esc(f.description),f.id)]),
-    ...data.shop.parts.map(p=>[p.sku+' '+p.name,`<a href="#supplies">${esc(p.sku+' · '+p.name)}</a>`])];
-  input.oninput=()=>$('#global-results').innerHTML=rows.filter(([v])=>v.toLowerCase().includes(input.value.trim().toLowerCase())).slice(0,40).map(r=>r[1]).join('')||'No matches';
+  const line=(attributes,picture,title,note,side='',tag='button')=>`<${tag} ${tag==='button'?'type="button"':''} class="found" ${attributes}>${picture}<span><b>${esc(title)}</b><small>${esc(note)}</small></span>${side}</${tag}>`;
+  const fleet=[...devices.values()].sort((a,b)=>Number(!!b.open)-Number(!!a.open)||a.name.localeCompare(b.name));
+  const groups=[
+    ['Devices',8,fleet.map(d=>[[d.name,d.location,d.asset_tag,d.profile.department,d.coverage.vendor,d.serial_number,d.manufacturer,d.model].join(' '),
+      line(`data-detail="${d.id}"`,artMark(d),d.name,d.asset_tag+' · '+d.location,badge(d.status,statusColor[d.status]))])],
+    ['Fault reports',6,data.faults.map(f=>['#'+f.id+' '+f.description+' '+ownerName(f)+' '+devices.get(f.equipment_id).name,
+      line(`data-tool="inspect" data-id="${f.id}"`,'',f.description,`#${f.id} · ${devices.get(f.equipment_id).name}`,badge(f.closed?'Closed':'Open',f.closed?'grey':'coral'))])],
+    ['Spare parts',6,data.shop.parts.map(p=>[p.sku+' '+p.name,line('href="#supplies"','',p.name,`${p.sku} · ${p.quantity} in stock`,'','a')])],
+    ['Pages',12,['overview','tasks','equipment','maintenance','calibration','compliance','supplies','recalls','insights','costs','events','guide'].map(key=>[views[key].join(' '),line(`href="#${key}"`,'',views[key][0],'','','a')])]
+  ];
+  input.oninput=()=>{
+    const words=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown=groups.filter(([name])=>words.length||name==='Devices'||name==='Pages').map(([name,limit,rows])=>{
+      const hits=rows.filter(([text])=>words.every(w=>text.toLowerCase().includes(w)));
+      const most=words.length?limit*3:name==='Devices'?5:limit;
+      return hits.length?`<section class="${name==='Pages'?'found-pages':''}"><h3>${name}</h3>${hits.slice(0,most).map(r=>r[1]).join('')}</section>`:'';
+    }).join('');
+    $('#global-results').innerHTML=shown||'<p>Nothing found. Try a device name, asset tag or ward.</p>';
+  };
+  input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('#global-results .found')?.click();}};
   input.oninput();input.focus();
 }
 function wallMode(){

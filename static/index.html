@@ -18,6 +18,7 @@
   <script src="/access.js" defer></script>
   <script src="/art.js" defer></script>
   <script src="/helpers.js" defer></script>
+  <script src="/home.js" defer></script>
   <script src="/workspace.js" defer></script>
   <script src="/recalls.js" defer></script>
   <script src="/status.js" defer></script>
@@ -40,15 +41,10 @@
       <a href="#overview"><span data-icon="overview"></span>Overview</a>
       <a href="#tasks"><span data-icon="tool"></span>Tasks</a>
       <a href="#equipment"><span data-icon="device"></span>Equipment</a>
-      <h3 class="nav-group">Planning</h3>
-      <a href="#compliance"><span data-icon="check"></span>Compliance</a>
       <a href="#maintenance"><span data-icon="calendar"></span>Maintenance</a>
       <a href="#supplies"><span data-icon="box"></span>Spare parts</a>
       <a href="#recalls"><span data-icon="shield"></span>Recalls</a>
-      <h3 class="nav-group">Reports</h3>
-      <a href="#insights"><span data-icon="layers"></span>Insights</a>
-      <a href="#costs"><span data-icon="layers"></span>Costs &amp; coverage</a>
-      <a href="#events"><span data-icon="history"></span>Event log</a>
+      <a href="#insights"><span data-icon="layers"></span>Reports</a>
     </nav>
     <div class="rail-bottom"><a class="guide-link" href="#guide"><span data-icon="book"></span>Project guide</a>
       <div class="storage"><span class="live-dot"></span>Local SQLite database</div>
@@ -61,6 +57,7 @@
       <button class="link-btn" id="outbox">Outbox</button>
       </div><div class="crumb"><span data-icon="clinic"></span>Workspace <span class="slash">/</span> <b id="crumb">Overview</b></div><div class="topline-side"><div id="theme-slot"></div><div class="today"><span data-icon="calendar"></span><span id="today"></span></div></div></div>
     <div class="content">
+      <div id="phone-home"></div>
       <div id="down-alert"></div>
       <header class="pagehead"><div><h1 id="title">Equipment overview</h1><p id="subtitle">Monitor device availability, repairs, and lost working hours.</p></div><div id="actions"></div></header>
       <div id="error" role="alert" hidden></div>

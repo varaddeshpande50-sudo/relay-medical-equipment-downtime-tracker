@@ -72,8 +72,10 @@ function recordBlock(d){
 const waitingInfo=f=>f.closed?'':`${f.waiting_for?badge('Waiting for '+f.waiting_for.toLowerCase(),'grey'):''}
   ${f.late_hours!=null&&!f.overdue?badge(lateText(f),'coral'):''}
   ${canWrite()&&!pendingReview(f)?`<button class="link-btn" data-check="waiting" data-id="${f.id}">${f.waiting_for?'Change reason':'Why is it waiting?'}</button>`:''}`;
-const scheduleTabs=()=>`<div class="work-tabs schedule-tabs">${[['maintenance','Maintenance'],['calibration','Calibration']].map(([key,label])=>
-  `<a class="secondary small" href="#${key}" ${view()===key?'aria-current="page"':''}>${label}</a>`).join('')}</div>`;
+const sectionTabs=name=>{
+  const group=Object.values(sections).find(list=>list.includes(name));
+  return group?`<div class="work-tabs schedule-tabs">${group.map(key=>`<a class="secondary small" href="#${key}" ${key===name?'aria-current="page"':''}>${esc(views[key][0])}</a>`).join('')}</div>`:'';
+};
 
 // Import accepts cells pasted from Excel (tabs) or a CSV file (commas).
 const IMPORT_COLUMNS={asset_tag:'Asset tag',name:'Equipment',location:'Location',manufacturer:'Manufacturer',model:'Model',serial_number:'Serial number',

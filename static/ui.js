@@ -35,6 +35,8 @@ const views = {
   recalls:['Recalls','Recalls & safety alerts','Find out if a recall affects your equipment.'],
   guide:['Project guide','Project guide','Follow a report from the browser to the downtime calculation.']
 };
+// Related pages share one menu item and switch with tabs.
+const sections = {maintenance:['maintenance','calibration','compliance'], insights:['insights','costs','events']};
 const types = {fault:['Fault reported','coral'], progress:['Repair update','amber'], restored:['Restored','green']};
 const statusColor = {'Available':'green','In repair':'amber','Out of service':'coral','Retired':'grey'};
 let data, devices, days=30, search='', filter='All', requestNumber=0, page=0;
@@ -160,7 +162,7 @@ function render(){
 
   $('#title').textContent=title; $('#subtitle').textContent=subtitle; $('#crumb').textContent=tab;
   document.title=`Relay · ${title}`;
-  const current=name==='calibration'?'maintenance':name;
+  const current=Object.keys(sections).find(key=>sections[key].includes(name))||name;
   document.querySelectorAll('.rail a[href],#mobile-nav a').forEach(a=>{
     const active=a.getAttribute('href')===`#${current}`&&!a.classList.contains('brand');
     a.classList.toggle('active',active); if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
@@ -184,12 +186,8 @@ function render(){
   if(work)tasks.insertAdjacentHTML('beforeend',`<span class="nav-count" title="${account.role==='Technician'?'My tasks':'Overdue critical faults'}">${work}</span>`);
   const maintenance = $('nav a[href="#maintenance"]');
   maintenance.querySelector('.nav-count')?.remove();
-  const count = data.equipment.filter(needsService).length + data.equipment.filter(calibrationDue).length;
-  if (count) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Maintenance and calibration reminders">${count}</span>`);
-  const checks = $('nav a[href="#compliance"]');
-  checks.querySelector('.nav-count')?.remove();
   const late = actionList().filter(a=>a.late).length;
-  if (late) checks.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Overdue actions">${late}</span>`);
+  if (late) maintenance.insertAdjacentHTML('beforeend',`<span class="nav-count" title="Overdue actions">${late}</span>`);
   renderLiveStatus();
   $('#actions').innerHTML=name==='overview'?reportControls()+`<button type="button" class="secondary" data-handover>${icon('book')}Handover</button>`+button('fault','Report a problem','alert'):
     ['insights','compliance'].includes(name)?period():name==='costs'?reportControls():name==='tasks'?button('fault','Report a problem','alert'):
@@ -200,7 +198,7 @@ function render(){
     showRecalls($('#view'));
     return;
   }
-  $('#view').innerHTML=name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?insightsPage():name==='compliance'?compliancePage():name==='calibration'?scheduleTabs()+calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?scheduleTabs()+servicePage():listPage();
+  $('#view').innerHTML=sectionTabs(name)+(name==='overview'?overview():name==='tasks'?taskViews():name==='supplies'?suppliesPage():name==='insights'?insightsPage():name==='compliance'?compliancePage():name==='calibration'?calibrationPage():name==='costs'?costsPage():name==='guide'?guide():name==='maintenance'?servicePage():listPage());
   if(name==='overview'){
     setDashboard();
     if($('#trend-day'))bindTrend(data.daily);
@@ -323,9 +321,10 @@ function form(action, chosen){
     }).join('');
     const now=localMinute();
     fields=`<label>${repair?'Open fault report':'Equipment'}<select name="${repair?'fault_id':'equipment_id'}">${opts}</select></label>`+
+      (repair?'':noteField('What is wrong with it?'))+
       (repair?'<input type="hidden" name="kind" value="progress"><small>Record progress here. To finish, open Tasks and sign off or review the repair.</small>':'')+
       `<label>${repair?'Update time':'Out of service since'} (clinic local time)<input type="datetime-local" name="timestamp" value="${now}" required></label>`+
-      (repair?costInput():priorityField()+ownerField())+noteField(repair?'What was done?':'What is wrong with it?')+
+      (repair?costInput()+noteField('What was done?'):`<div class="two">${priorityField()}${ownerField()}</div>`)+
       fileField('photo','Equipment photo (optional)')+'<small>Exclude people and patient information. Offline drafts are stored on this device.</small>';
   }
   modal(title,`<form class="form" data-form="${action}">${fields}<p class="error" role="alert"></p><div class="form-actions"><button type="button" data-action="cancel" class="secondary">Cancel</button><button class="primary" type="submit">${{equipment:'Save device',fault:'Report problem',repair:'Save update'}[action]}</button>${action==='equipment'?'':'<button class="secondary" type="submit" value="draft">Save offline</button>'}</div></form>`);

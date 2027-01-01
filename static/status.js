@@ -80,6 +80,7 @@ function popAlert(ids){
 }
 
 function renderLiveStatus(){
+  phoneHome();
   if (!data) return;
   const alerts = $('#down-alert');
   const expanded = alerts.querySelector('details')?.open;
