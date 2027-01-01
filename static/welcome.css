@@ -10,11 +10,9 @@ body.welcoming #gate { padding:0; }
 .w-frame { position:absolute; left:50%; top:50%; width:calc(1440*var(--u)); height:calc(900*var(--u)); translate:-50% -50%; }
 .w-word { display:grid; justify-items:center; align-content:start; }
 .w-word span { font-weight:800; line-height:.8; letter-spacing:-.045em; white-space:nowrap; color:#fff; position:absolute; left:50%; top:calc(312*var(--u)); translate:-50% -52%; }
-.welcome .w-device { position:absolute; height:auto; left:calc(538*var(--u)); top:calc(262*var(--u)); width:calc(368*var(--u)); overflow:visible; filter:drop-shadow(0 calc(16*var(--u)) calc(18*var(--u)) #0003); }
+.welcome .w-device { position:absolute; left:calc(370*var(--u)); top:calc(138*var(--u)); width:calc(700*var(--u)); height:calc(700*var(--u)); filter:drop-shadow(0 calc(14*var(--u)) calc(16*var(--u)) #0004); }
 .w-shadow { position:absolute; left:calc(530*var(--u)); top:calc(752*var(--u)); width:calc(390*var(--u)); height:calc(44*var(--u)); border-radius:50%; background:radial-gradient(closest-side,#0005,#0000); }
 .w-piece { position:absolute; left:calc((720 + (var(--x) - 720)*var(--pull,1))*var(--u)); top:calc(var(--y)*var(--u)); width:calc(var(--w)*var(--u)); rotate:var(--tilt); filter:drop-shadow(0 calc(10*var(--u)) calc(10*var(--u)) #0003); animation:w-bob var(--time) ease-in-out var(--lag) infinite alternate; }
-.welcome .w-piece svg { display:block; width:100%; height:auto; }
-.w-far .w-piece { filter:blur(calc(9*var(--u))); opacity:.85; }
 .w-chip { display:block; padding:calc(14*var(--u)) calc(18*var(--u)); border-radius:calc(18*var(--u)); background:#fff; color:#2b4557; font-size:calc(17*var(--u)); line-height:1.35; font-weight:500; white-space:nowrap; }
 .w-chip b { display:block; font-size:calc(22*var(--u)); color:var(--chip,#122f42); font-weight:750; }
 @keyframes w-bob { from { transform:translateY(calc(-8*var(--u))) rotate(-2.5deg); } to { transform:translateY(calc(8*var(--u))) rotate(2.5deg); } }
@@ -44,8 +42,9 @@ body.welcoming #gate { padding:0; }
 #w-pause.paused::before { width:0; height:0; border-width:9px 0 9px 14px; border-color:transparent transparent transparent #fff; margin-left:4px; }
 .welcome:not(.phone) .w-slide { animation:none; }
 .welcome.phone .w-frame { top:calc(50% - 100px); }
-.welcome.phone .w-layer:not(.w-far) { --pull:.4; }
-.welcome.phone .w-layer:not(.w-far) .w-piece:has(.w-chip) { margin-top:calc(105*var(--u)); }
+.welcome.phone .w-piece { --pull:.4; }
+.welcome.phone .w-piece:last-child { --pull:.27; }
+.welcome.phone .w-piece { margin-top:calc(105*var(--u)); }
 .welcome.phone .w-head { inset:14px 18px auto; flex-wrap:wrap; }
 .welcome.phone .w-tabs { top:0; gap:26px; }
 .welcome.phone .w-tabs button { font-size:16px; }

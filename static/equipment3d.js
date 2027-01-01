@@ -2,7 +2,7 @@
 // Everything is modelled here in code. Three.js is stored beside this file, so it works offline.
 import * as THREE from './three.module.min.js';
 
-const C = {shell:'#f1f5f7', soft:'#d5e0e6', grey:'#9fb3bf', dark:'#1c3a4e', screen:'#0d2b3d', steel:'#b9c8d1', teal:'#12a08d', blue:'#4a86e8',
+const C = {shell:'#e8eae7', soft:'#cfd5d6', grey:'#98a3a8', dark:'#2a3238', bezel:'#1b2024', steel:'#b9c8d1', teal:'#12a08d', blue:'#4a86e8',
   red:'#e2513b', amber:'#f2a93b', green:'#4fe0a0', sky:'#69c8ff', yellow:'#ffd166', glass:'#a8dcef'};
 export const stateColour = {down:'#e2513b', repair:'#e79a2c', up:'#12a08d'};
 
@@ -37,36 +37,21 @@ function kit() {
     tube:(points, r, colour, o = {}) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)), false, 'catmullrom', o.tight ? 0 : .5), o.steps || points.length*7, r, 7), [0, 0, 0], colour, o),
     feet(w, d, y = .06) { for (const x of [-w/2, w/2]) for (const z of [-d/2, d/2]) k.cyl(.055, .055, .05, [x, y, z], C.dark, {rot:[0, 0, Math.PI/2], seg:16}); },
     stand(h, w = .5) { k.cyl(.028, .028, h, [0, h/2+.1, 0], C.steel); for (const a of [0, 1, 2, 3, 4]) { const t = a/5*Math.PI*2; k.box([w/2, .04, .06], [Math.cos(t)*w/4, .12, Math.sin(t)*w/4], C.grey, {rot:[0, -t, 0], r:.02}); k.ball(.04, [Math.cos(t)*w/2, .05, Math.sin(t)*w/2], C.dark); } },
-    screen(w, h, at, lines = [], o = {}) {
-      const tilt = o.tilt || 0, spot = (x, y, z = 0) => { const c = Math.cos(tilt), s = Math.sin(tilt); return [at[0]+x, at[1]+y*c-z*s, at[2]+y*s+z*c]; };
-      // Curved glass that bulges toward the viewer, inside a raised frame.
-      const bulge = o.bulge ?? Math.min(w, h)*.42, dome = (x, y) => bulge*Math.max(0, 1-(2*x/w)**2)**.6*Math.max(0, 1-(2*y/h)**2)**.6;
-      const sheet = (x0, y0, sw, sh, colour, lift, option) => {
-        const g = new THREE.PlaneGeometry(sw, sh, 18, 14), p = g.attributes.position;
-        const shade = new Float32Array(p.count*3), light = new THREE.Color('#4f9dbd'), mixed = new THREE.Color();
-        for (let i = 0; i < p.count; i++) {
-          const x = x0+p.getX(i), y = y0+p.getY(i), near = Math.max(0, 1-Math.hypot(x/w+.16, (y/h-.2)*.9)*1.75);
-          p.setXYZ(i, ...spot(x, y, dome(x, y)+lift));
-          mixed.set(colour); if (!option) mixed.lerp(light, near*near*.75); mixed.toArray(shade, i*3);
-        }
-        g.setAttribute('color', new THREE.BufferAttribute(shade, 3));
-        g.computeVertexNormals();
-        add(g, [0, 0, 0], colour, option);
-      };
-      sheet(0, 0, w, h, C.screen, .012);
-      sheet(-w*.2, h*.4, w*.42, h*.035, '#d6f1fb', .0145, {glow:true});
-      sheet(-w*.42, h*.2, w*.025, h*.28, '#9ed2e6', .0145, {glow:true});
-      const edge = Math.min(w, h)*.09, deep = .03+bulge*.12;
-      for (const side of [-1, 1]) {
-        k.box([w+edge*2, edge, deep], spot(0, side*(h+edge)/2, deep/2-.012), o.frame || C.grey, {rot:[tilt, 0, 0], r:edge*.45});
-        k.box([edge, h+edge, deep], spot(side*(w+edge)/2, 0, deep/2-.012), o.frame || C.grey, {rot:[tilt, 0, 0], r:edge*.45});
+    // Curved glass like a tube display: highest in the middle, set into a dark bezel.
+    screen(w, h, at, {tilt = 0} = {}) {
+      const bulge = Math.min(w, h)*.32, edge = Math.min(w, h)*.085, deep = .02+bulge*.62;
+      const c = Math.cos(tilt), n = Math.sin(tilt), spot = (x, y, z) => [at[0]+x, at[1]+y*c-z*n, at[2]+y*n+z*c];
+      const g = new THREE.PlaneGeometry(w, h, 28, 20), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i);
+        p.setXYZ(i, ...spot(x, y, .012+bulge*(1-((2*x/w)**2+(2*y/h)**2)/2)));
       }
-      lines.forEach(([kind, y, colour, from = -.44, to = .44]) => {
-        const wave = {beat:[[0,0],[.18,0],[.24,.25],[.3,0],[.36,-.2],[.43,1],[.5,-.6],[.56,0],[.68,.18],[.76,0],[1,0]], sine:[...Array(13)].map((_, i)=>[i/12, Math.sin(i/12*Math.PI*4)*.5]), bar:[[0,0],[1,0]]}[kind];
-        const reps = kind==='beat' && !o.single ? 2 : 1, points = [];
-        for (let r = 0; r < reps; r++) wave.forEach(([x, a]) => { const px = w*(from+(to-from)*(x+r)/reps), py = h*(y+a*(o.amp || .11)); points.push(spot(px, py, dome(px, py)+.017)); });
-        k.tube(points, o.line || .007, colour, {glow:true, tight:true, steps:points.length*4});
-      });
+      g.computeVertexNormals();
+      sets.glass = g; sets.ratio = w/h;
+      for (const side of [-1, 1]) {
+        k.box([w+edge*2, edge, deep], spot(0, side*(h+edge*.8)/2, deep/2-.008), C.bezel, {rot:[tilt, 0, 0], r:edge*.3});
+        k.box([edge, h+edge, deep], spot(side*(w+edge*.8)/2, 0, deep/2-.008), C.bezel, {rot:[tilt, 0, 0], r:edge*.3});
+      }
     },
     done() {
       const build = list => {
@@ -81,7 +66,7 @@ function kit() {
         geometry.computeBoundingBox();
         return geometry;
       };
-      return {lit:build(sets.lit), glow:build(sets.glow)};
+      return {lit:build(sets.lit), glow:build(sets.glow), glass:sets.glass, ratio:sets.ratio};
     }
   };
   return k;
@@ -95,13 +80,13 @@ const plans = {
     k.box([.19, .3, .07], [-.2, 1.42, 0], C.glass, {r:.035}); k.box([.15, .16, .075], [-.2, 1.36, 0], '#6fc3e2', {r:.03});
     k.tube([[-.2, 1.26, 0], [-.2, 1.12, .05], [-.27, .98, .1], [-.27, .72, .1], [-.1, .5, .16], [.08, .42, .2]], .009, '#dff4fb');
     k.box([.5, .42, .26], [0, .92, .08], C.shell, {r:.06}); k.box([.5, .07, .27], [0, .74, .08], C.teal, {r:.03});
-    k.screen(.28, .19, [-.07, .97, .215], [['bar', .2, C.sky, -.4, .1], ['beat', -.12, C.green]], {single:true});
+    k.screen(.28, .19, [-.07, .97, .215]);
     for (let y = 0; y < 3; y++) for (let x = 0; x < 2; x++) k.box([.05, .04, .03], [.135+x*.065, 1.03-y*.06, .215], y===2&&x ? C.red : C.grey, {r:.01});
     k.box([.16, .025, .05], [0, 1.145, .08], C.amber, {r:.012, glow:true});
   },
   monitor(k) {
     k.stand(1.0, .66); k.box([.3, .1, .2], [0, .98, 0], C.grey); k.box([.8, .58, .2], [0, 1.32, -.02], C.shell, {r:.09}); k.ball(.3, [0, 1.32, -.1], C.soft, {scale:[1.05, .72, .5]});
-    k.screen(.66, .4, [0, 1.35, .08], [['beat', .28, C.green, -.44, .2], ['sine', 0, C.sky, -.44, .2], ['sine', -.28, C.yellow, -.44, .2], ['bar', .28, C.green, .3, .43], ['bar', 0, C.sky, .3, .43], ['bar', -.28, C.yellow, .3, .43]], {amp:.1, line:.009});
+    k.screen(.66, .4, [0, 1.35, .08]);
     for (let i = 0; i < 5; i++) k.box([.06, .028, .02], [-.24+i*.09, 1.1, .085], C.grey, {r:.01}); k.cyl(.026, .026, .03, [.29, 1.1, .085], C.teal, {rot:[HALF, 0, 0]});
     k.ring(.13, .02, [0, 1.6, 0], C.dark, {arc:Math.PI}); k.box([.34, .16, .24], [0, .55, 0], C.soft);
     k.tube([[.39, 1.25, 0], [.5, 1.1, .05], [.46, .85, .1], [.5, .66, .12]], .011, C.dark); k.box([.05, .1, .05], [.5, .62, .12], C.blue, {r:.02});
@@ -111,7 +96,7 @@ const plans = {
     k.box([.62, .04, .44], [0, .5, 0], C.soft); k.box([.26, .12, .3], [-.12, .58, .02], C.shell); k.box([.72, .05, .5], [0, .86, 0], C.soft);
     k.box([.66, .13, .44], [0, .95, .01], C.shell, {r:.04}); k.box([.54, .015, .17], [-.01, 1.018, .12], C.dark, {r:.006});
     for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) k.box([.045, .012, .04], [-.225+i*.054, 1.028, .07+r*.05], C.soft, {r:.006});
-    k.box([.64, .43, .1], [0, 1.24, -.165], C.shell, {rot:[-.22, 0, 0], r:.05}); k.ball(.22, [0, 1.23, -.2], C.soft, {scale:[1.1, .72, .45]}); k.screen(.52, .31, [0, 1.245, -.11], [['beat', .24, C.sky], ['beat', -.2, C.sky]], {tilt:-.22, amp:.13});
+    k.box([.64, .43, .1], [0, 1.24, -.165], C.shell, {rot:[-.22, 0, 0], r:.05}); k.ball(.22, [0, 1.23, -.2], C.soft, {scale:[1.1, .72, .45]}); k.screen(.52, .31, [0, 1.245, -.11], {tilt:-.22});
     k.box([.2, .004, .26], [.16, .97, .3], '#fff7ef', {rot:[.5, 0, 0], r:.002});
     k.tube([[.34, .95, .05], [.45, .85, .1], [.44, .5, .14], [.48, .34, .1]], .01, C.dark); k.tube([[.34, .95, 0], [.5, .8, .02], [.5, .45, .03], [.44, .32, 0]], .01, C.red);
   },
@@ -120,7 +105,7 @@ const plans = {
     k.cyl(.37, .37, .07, [-.08, .72, .43], C.grey, {rot:[HALF, 0, 0], seg:48}); k.cyl(.33, .36, .06, [-.08, .72, .48], C.soft, {rot:[HALF, 0, 0], seg:48});
     for (let i = 0; i < 8; i++) { const a = i/8*Math.PI*2; k.ball(.024, [-.08+Math.cos(a)*.3, .72+Math.sin(a)*.3, .51], C.grey); }
     k.ring(.16, .02, [-.08, .72, .57], C.dark); for (const a of [0, 1, 2]) k.box([.32, .025, .025], [-.08, .72, .57], C.dark, {rot:[0, 0, a*Math.PI/3], r:.01}); k.cyl(.05, .05, .12, [-.08, .72, .53], C.teal, {rot:[HALF, 0, 0]});
-    k.screen(.2, .13, [.36, 1.2, .435], [['bar', .2, C.amber], ['bar', -.2, C.amber, -.44, .1]]); k.cyl(.075, .075, .03, [-.34, 1.2, .435], C.dark, {rot:[HALF, 0, 0]}); k.cyl(.06, .06, .034, [-.34, 1.2, .438], '#ffffff', {rot:[HALF, 0, 0]}); k.box([.01, .05, .01], [-.33, 1.215, .458], C.red, {rot:[0, 0, -.6], r:.004});
+    k.screen(.2, .13, [.36, 1.2, .435]); k.cyl(.075, .075, .03, [-.34, 1.2, .435], C.dark, {rot:[HALF, 0, 0]}); k.cyl(.06, .06, .034, [-.34, 1.2, .438], '#ffffff', {rot:[HALF, 0, 0]}); k.box([.01, .05, .01], [-.33, 1.215, .458], C.red, {rot:[0, 0, -.6], r:.004});
     k.cyl(.075, .075, .03, [-.14, 1.2, .435], C.dark, {rot:[HALF, 0, 0]}); k.cyl(.06, .06, .034, [-.14, 1.2, .438], '#ffffff', {rot:[HALF, 0, 0]}); k.box([.01, .05, .01], [-.15, 1.215, .458], C.red, {rot:[0, 0, .5], r:.004});
     [C.green, C.amber, C.red].forEach((c, i) => k.ball(.02, [.4, 1.02-i*.07, .435], c, {glow:true})); k.cyl(.04, .04, .22, [.3, 1.48, -.2], C.steel);
   },
@@ -128,17 +113,16 @@ const plans = {
     k.box([.6, .12, .7], [0, .17, 0], C.grey, {r:.05}); k.feet(.48, .56); k.box([.44, .62, .46], [0, .52, -.04], C.shell, {r:.06}); for (let i = 0; i < 3; i++) k.box([.3, .02, .02], [0, .42+i*.05, .195], C.grey, {r:.008});
     k.box([.66, .08, .46], [0, .88, .1], C.shell, {rot:[.12, 0, 0], r:.035}); k.box([.52, .02, .28], [0, .925, .12], C.dark, {rot:[.12, 0, 0], r:.01});
     k.ball(.045, [0, .94, .17], C.sky); [-.18, -.1, .1, .18].forEach((x, i) => k.cyl(.022, .022, .03, [x, .945, .09], [C.teal, C.soft, C.soft, C.amber][i])); for (let i = 0; i < 7; i++) k.box([.035, .015, .025], [-.18+i*.06, .925, .22], C.soft, {rot:[.12, 0, 0], r:.006});
-    k.cyl(.03, .03, .4, [0, 1.08, -.12], C.steel); k.box([.74, .51, .1], [0, 1.42, -.108], C.shell, {rot:[-.08, 0, 0], r:.05}); k.ball(.25, [0, 1.42, -.15], C.soft, {scale:[1.1, .74, .45]}); k.screen(.61, .38, [0, 1.42, -.052], [], {tilt:-.08});
-    for (let i = 0; i < 6; i++) k.ring(.07+i*.036, .006, [0, 1.56, .125-i*.006], i%2 ? '#8fb9d1' : '#d3ebf7', {rot:[-.08, 0, Math.PI*1.25], arc:HALF, glow:true}); k.ball(.026, [.03, 1.42, .128], '#f6fbff', {glow:true, scale:[1.5, .8, .3]});
+    k.cyl(.03, .03, .4, [0, 1.08, -.12], C.steel); k.box([.74, .51, .1], [0, 1.42, -.108], C.shell, {rot:[-.08, 0, 0], r:.05}); k.ball(.25, [0, 1.42, -.15], C.soft, {scale:[1.1, .74, .45]}); k.screen(.61, .38, [0, 1.42, -.052], {tilt:-.08});
     [-1, 1].forEach(s => { k.cyl(.03, .03, .07, [s*.37, .9, .08], C.dark); k.cyl(.034, .02, .1, [s*.37, .96, .08], C.shell); k.tube([[s*.37, .87, .08], [s*.42, .6, .16], [s*.33, .4, .2], [s*.2, .5, .19]], .01, C.dark); });
   },
   centrifuge(k) {
     k.box([.62, .34, .62], [0, .2, 0], C.shell, {r:.08}); k.box([.56, .03, .56], [0, .025, 0], C.dark, {r:.012}); k.cyl(.27, .29, .06, [0, .39, -.03], C.grey, {seg:48}); k.cyl(.2, .26, .05, [0, .44, -.03], C.glass, {seg:48}); k.cyl(.05, .05, .05, [0, .48, -.03], C.dark);
     for (let i = 0; i < 6; i++) { const a = i/6*Math.PI*2; k.cyl(.02, .02, .03, [Math.cos(a)*.14, .475, -.03+Math.sin(a)*.14], i%2 ? C.red : C.blue); }
-    k.screen(.2, .09, [-.1, .2, .31], [['bar', 0, C.green, -.38, .2]]); k.cyl(.04, .04, .04, [.12, .2, .315], C.teal, {rot:[HALF, 0, 0]}); k.box([.06, .04, .02], [.22, .2, .31], C.red, {r:.01});
+    k.screen(.2, .09, [-.1, .2, .31]); k.cyl(.04, .04, .04, [.12, .2, .315], C.teal, {rot:[HALF, 0, 0]}); k.box([.06, .04, .02], [.22, .2, .31], C.red, {r:.01});
   },
   oximeter(k) {
-    k.box([.4, .3, .2], [0, .18, 0], C.shell, {r:.05}); k.box([.36, .04, .22], [0, .025, .01], C.dark, {r:.015}); k.screen(.31, .17, [0, .205, .1], [['beat', .18, C.green, -.44, .15], ['sine', -.22, C.sky, -.44, .15], ['bar', .18, C.green, .26, .42], ['bar', -.22, C.sky, .26, .42]], {line:.006});
+    k.box([.4, .3, .2], [0, .18, 0], C.shell, {r:.05}); k.box([.36, .04, .22], [0, .025, .01], C.dark, {r:.015}); k.screen(.31, .17, [0, .205, .1]);
     for (let i = 0; i < 4; i++) k.box([.035, .02, .015], [-.1+i*.06, .085, .102], i ? C.grey : C.teal, {r:.006}); k.ring(.08, .013, [0, .32, 0], C.dark, {arc:Math.PI});
     k.tube([[.2, .15, .05], [.32, .12, .1], [.36, .05, .22], [.28, .03, .32], [.2, .05, .33]], .009, C.dark); k.box([.14, .05, .08], [.14, .075, .33], C.blue, {r:.024, rot:[0, 0, .12]}); k.box([.14, .04, .08], [.14, .028, .33], C.soft, {r:.018}); k.ball(.012, [.1, .06, .374], C.red, {glow:true});
   },
@@ -150,16 +134,16 @@ const plans = {
   },
   ventilator(k) {
     k.box([.56, .08, .5], [0, .15, 0], C.grey, {r:.035}); k.feet(.46, .4); k.box([.14, .6, .14], [0, .48, -.04], C.steel, {r:.04}); k.box([.5, .42, .4], [0, .94, 0], C.shell, {r:.06}); k.box([.51, .06, .41], [0, .77, 0], C.blue, {r:.025}); k.box([.58, .44, .1], [0, 1.4, .03], C.shell, {rot:[-.12, 0, 0], r:.05});
-    k.screen(.47, .32, [0, 1.4, .087], [['sine', .26, C.yellow], ['beat', 0, C.green], ['sine', -.26, C.sky]], {tilt:-.12, amp:.1}); k.box([.1, .1, .08], [0, 1.17, 0], C.grey); [-.14, -.04].forEach(x => k.cyl(.03, .03, .05, [x, .92, .21], C.dark, {rot:[HALF, 0, 0]}));
+    k.screen(.47, .32, [0, 1.4, .087], {tilt:-.12}); k.box([.1, .1, .08], [0, 1.17, 0], C.grey); [-.14, -.04].forEach(x => k.cyl(.03, .03, .05, [x, .92, .21], C.dark, {rot:[HALF, 0, 0]}));
     [0, .06].forEach(o => k.tube([[-.14+o*1.7, .92, .23], [-.3+o, .84, .36], [-.42+o, 1.05, .34], [-.46+o, 1.3, .22], [-.4+o, 1.2, .1]], .02, o ? '#8fc1ec' : '#dfe9ee', {steps:44}));
   },
   defibrillator(k) {
-    k.box([.56, .36, .26], [0, .21, 0], C.shell, {r:.06}); k.box([.57, .08, .27], [0, .07, 0], C.red, {r:.03}); k.ring(.16, .022, [0, .4, 0], C.dark, {arc:Math.PI}); k.screen(.27, .18, [-.09, .25, .13], [['beat', .1, C.green], ['bar', -.3, C.amber, -.4, .1]]);
+    k.box([.56, .36, .26], [0, .21, 0], C.shell, {r:.06}); k.box([.57, .08, .27], [0, .07, 0], C.red, {r:.03}); k.ring(.16, .022, [0, .4, 0], C.dark, {arc:Math.PI}); k.screen(.27, .18, [-.09, .25, .13]);
     k.cyl(.038, .038, .04, [.16, .3, .135], C.amber, {rot:[HALF, 0, 0]}); k.cyl(.038, .038, .04, [.16, .2, .135], C.red, {rot:[HALF, 0, 0]}); [-.33, .33].forEach(x => { k.box([.07, .2, .13], [x, .27, 0], C.dark, {r:.03}); k.box([.05, .1, .05], [x, .4, 0], C.grey, {r:.02}); });
   },
   xray(k) {
     k.box([.7, .1, .9], [0, .14, 0], C.grey, {r:.04}); k.feet(.58, .74); k.box([.54, .56, .5], [0, .46, -.16], C.shell, {r:.07}); k.box([.12, 1.4, .12], [0, 1.0, -.2], C.steel, {r:.03}); k.box([.1, .1, .8], [0, 1.6, .12], C.steel, {r:.03}); k.box([.3, .24, .28], [0, 1.52, .5], C.shell, {r:.05}); k.cyl(.09, .12, .12, [0, 1.35, .5], C.dark);
-    k.box([.2, .012, .2], [0, 1.285, .5], C.yellow, {r:.005, glow:true}); k.screen(.34, .2, [0, .8, .02], [['bar', .2, C.sky], ['bar', -.2, C.sky, -.44, .1]], {tilt:-.9}); k.ring(.2, .016, [0, .84, -.46], C.dark, {arc:Math.PI});
+    k.box([.2, .012, .2], [0, 1.285, .5], C.yellow, {r:.005, glow:true}); k.screen(.34, .2, [0, .8, .02], {tilt:-.9}); k.ring(.2, .016, [0, .84, -.46], C.dark, {arc:Math.PI});
   },
   bed(k) {
     k.box([.78, .08, 1.7], [0, .42, 0], C.grey, {r:.03}); k.box([.74, .12, 1.06], [0, .54, .3], C.blue, {r:.05}); k.box([.74, .12, .62], [0, .67, -.46], C.blue, {rot:[.5, 0, 0], r:.05}); k.box([.46, .09, .26], [0, .84, -.56], '#ffffff', {rot:[.5, 0, 0], r:.04}); k.box([.84, .42, .06], [0, .62, -.88], C.shell, {r:.03}); k.box([.84, .28, .06], [0, .55, .88], C.shell, {r:.03});
@@ -167,7 +151,7 @@ const plans = {
   },
   cart(k) {
     k.box([.66, .06, .48], [0, .15, 0], C.grey, {r:.025}); k.feet(.54, .36); k.box([.6, .52, .44], [0, .44, 0], C.shell, {r:.05}); [.3, .45, .6].forEach((y, i) => { k.box([.52, .12, .02], [0, y, .225], i===2 ? C.teal : C.soft, {r:.01}); k.box([.16, .018, .03], [0, y, .245], C.dark, {r:.008}); });
-    k.box([.68, .04, .5], [0, .73, 0], C.grey, {r:.018}); k.box([.36, .24, .18], [0, .88, 0], C.shell, {r:.04}); k.screen(.27, .15, [0, .89, .092], [['beat', 0, C.green]]);
+    k.box([.68, .04, .5], [0, .73, 0], C.grey, {r:.018}); k.box([.36, .24, .18], [0, .88, 0], C.shell, {r:.04}); k.screen(.27, .15, [0, .89, .092]);
   },
   table(k) { k.box([.78, .04, .6], [0, .7, 0], C.soft, {r:.018}); k.box([.7, .03, .52], [0, .26, 0], C.soft, {r:.014}); for (const x of [-.34, .34]) for (const z of [-.25, .25]) k.cyl(.018, .018, .64, [x, .39, z], C.steel, {seg:12}); k.feet(.68, .5, .05); }
 };
@@ -175,9 +159,78 @@ const onTable = new Set(['centrifuge', 'oximeter', 'defibrillator']);
 const models = {};
 const model = kind => models[kind] ??= (() => { const k = kit(); (plans[kind] || plans.cart)(k); return k.done(); })();
 
+/* ---------- What each screen shows ---------- */
+// Traces vary a little from beat to beat, as real ones do. The readings are examples.
+function screenPicture(kind, ratio) {
+  const H = 480, W = Math.round(H*ratio), canvas = document.createElement('canvas'), pen = canvas.getContext('2d');
+  canvas.width = W; canvas.height = H;
+  let seed = 7;
+  const random = () => (seed = seed*16807%2147483647)/2147483647, near = v => 1+(random()-.5)*v;
+  const write = (text, x, y, size, colour, {weight = 500, align = 'left'} = {}) => { pen.font = `${weight} ${size}px Arial, sans-serif`; pen.textAlign = align; pen.fillStyle = colour; pen.fillText(text, x, y); };
+  const line = (points, colour, width = 3) => { pen.beginPath(); points.forEach(([x, y], i) => i ? pen.lineTo(x, y) : pen.moveTo(x, y)); pen.strokeStyle = colour; pen.lineWidth = width; pen.lineJoin = 'round'; pen.stroke(); };
+  const bump = (t, at, wide, high) => high*Math.exp(-((t-at)**2)/(2*wide*wide));
+  // P wave, QRS complex and T wave.
+  const heart = t => bump(t, .2, .026, .13)-bump(t, .342, .009, .12)+bump(t, .37, .011, 1)-bump(t, .398, .011, .24)+bump(t, .62, .05, .25);
+  const pulse = t => bump(t, .3, .09, 1)+bump(t, .55, .1, .38);
+  const breath = t => bump(t, .4, .17, 1);
+  const trace = (shape, x0, x1, base, high, beat, colour, width = 3, flip = 1) => {
+    const points = []; let from = x0-beat*random(), span = beat*near(.07), tall = near(.1);
+    for (let x = x0; x <= x1; x += 1.5) {
+      while (x > from+span) { from += span; span = beat*near(.07); tall = near(.1); }
+      points.push([x, base-flip*high*tall*shape((x-from)/span)-Math.sin(x/W*9)*high*.02+(random()-.5)*1.3]);
+    }
+    line(points, colour, width);
+  };
+  pen.fillStyle = '#05090c'; pen.fillRect(0, 0, W, H);
+  // The frame covers the outer edge of the glass, so the picture keeps a margin.
+  pen.translate(W*.075, H*.06); pen.scale(.85, .88);
+  const green = '#3fe07a', cyan = '#4fd0ee', yellow = '#f2d24b', white = '#dfe7ea', faint = '#8b989f';
+  if (kind === 'monitor') {
+    const side = W*.72;
+    pen.fillStyle = '#131b20'; pen.fillRect(0, 0, W, 40); write('BED 4   ADULT', 18, 28, 21, white); write('10:42', W-18, 28, 21, white, {align:'right'});
+    for (const [y, name, shape, colour, beat, high] of [[150, 'II', heart, green, 118, 84], [262, 'Pleth', pulse, cyan, 118, 58], [372, 'Resp', breath, yellow, 300, 50]]) { trace(shape, 16, side-14, y, high, beat, colour); write(name, 18, y-86, 18, colour); }
+    pen.fillStyle = '#26323a'; pen.fillRect(side, 40, 2, H-40); for (const y of [162, 276, 386]) pen.fillRect(side, y, W-side, 2);
+    [['HR', '72', 'bpm', green, 62], ['SpO₂', '98', '%', cyan, 184], ['RR', '16', '/min', yellow, 298]].forEach(([a, b, c, colour, y]) => { write(a, side+14, y+4, 18, colour); write(c, W-12, y+4, 16, colour, {align:'right'}); write(b, W-14, y+86, 84, colour, {weight:600, align:'right'}); });
+    write('NIBP', side+14, 412, 18, white); write('118/76', W-14, 458, 42, white, {weight:600, align:'right'}); write('Sinus rhythm', 18, 458, 19, faint);
+  } else if (kind === 'ecg') {
+    pen.fillStyle = '#131b20'; pen.fillRect(0, 0, W, 38); write('12-lead ECG', 16, 27, 20, white); write('72 bpm', W-16, 27, 20, green, {align:'right'});
+    pen.fillStyle = '#16242a'; for (let x = 0; x < W; x += 24) pen.fillRect(x, 38, 1, H); for (let y = 38; y < H; y += 24) pen.fillRect(0, y, W, 1);
+    const names = [['I', 'aVR', 'V1', 'V4'], ['II', 'aVL', 'V2', 'V5'], ['III', 'aVF', 'V3', 'V6']], size = [[.55, -.6, -.5, 1], [.9, .3, -.7, 1], [.5, .7, .6, .85]];
+    names.forEach((row, r) => row.forEach((name, c) => { const x = 10+c*(W-20)/4, y = 122+r*96; trace(heart, x+2, x+(W-20)/4-5, y, 54*Math.abs(size[r][c]), 82, green, 2.3, Math.sign(size[r][c])); write(name, x+4, y-46, 15, white); }));
+    trace(heart, 12, W-12, 418, 52, 82, green, 2.3); write('II', 14, 368, 15, white); write('25 mm/s   10 mm/mV   0.05–150 Hz', 16, H-14, 16, faint);
+  } else if (kind === 'ultrasound') {
+    const x0 = W*.47, y0 = 34, image = pen.getImageData(0, 0, W, H), d = image.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dx = x-x0, dy = y-y0+46, far = Math.hypot(dx, dy), angle = Math.atan2(dx, dy);
+      if (Math.abs(angle) > .68 || far < 66 || far > 450) continue;
+      const hole = Math.hypot((x-x0-26)/92, (y-236)/58), wall = Math.exp(-((hole-1)**2)/.012), layer = Math.sin(far/17+angle*2.4)*.5+.5;
+      const v = (hole < 1 ? 9 : 34+layer*46+(far < 120 ? 50 : 0))*(.25+random()*1.5)+wall*130*(.5+random()*.6), i = (y*W+x)*4;
+      d[i] = d[i+1] = d[i+2] = Math.min(235, v*(1-far/900));
+    }
+    pen.putImageData(image, 0, 0); write('C5-2', 14, 30, 18, white); write('15 cm', 14, 54, 16, faint); write('10:42', W-14, 30, 18, white, {align:'right'}); for (let i = 0; i < 9; i++) { pen.fillStyle = faint; pen.fillRect(W-24, 70+i*45, i%2 ? 7 : 12, 2); }
+  } else if (kind === 'ventilator') {
+    const side = W*.74; write('SIMV', 16, 32, 22, white); write('10:42', W-14, 32, 20, white, {align:'right'});
+    const push = t => t < .08 ? 0 : t < .4 ? 1-Math.exp(-(t-.08)*13) : Math.exp(-(t-.4)*16), flow = t => t < .08 ? 0 : t < .4 ? 1-(t-.08)*1.9 : -.9*Math.exp(-(t-.4)*8);
+    [[160, 'Paw', push, yellow], [272, 'Flow', flow, green], [430, 'Volume', push, cyan]].forEach(([y, name, shape, colour]) => { trace(shape, 14, side-14, y, name==='Flow' ? 46 : 74, 190, colour); write(name, 16, y-88, 17, colour); });
+    [['Ppeak', '21', yellow], ['PEEP', '5', yellow], ['VTe', '452', cyan], ['FiO₂', '40', white]].forEach(([a, b, colour], i) => { write(a, side+10, 72+i*106, 17, colour); write(b, W-14, 130+i*106, 54, colour, {weight:600, align:'right'}); });
+  } else {
+    const rows = {
+      pump:[['Rate', green, 60], ['25.0', white, 150, 'mL/h'], ['180', cyan, 84, 'mL left']],
+      sterilizer:[['Cycle', yellow, 60], ['121', white, 170, '°C'], ['12:40', yellow, 84, 'min']],
+      centrifuge:[['3000', green, 190, 'rpm'], ['09:30', white, 110]],
+      oximeter:[['SpO₂', cyan, 60], ['98', cyan, 210, '%'], ['72', green, 120, 'bpm']],
+      xray:[['Ready', green, 90], ['70', white, 140, 'kV'], ['8', white, 110, 'mAs']]}[kind];
+    if (rows) { let y = 24; for (const [text, colour, size, unit] of rows) { y += size*.86; write(text, 28, y, size, colour, {weight:600}); const wide = pen.measureText(text).width; if (unit) write(unit, 44+wide, y, Math.max(34, size*.36), faint); y += size*.2+14; } }
+    else { trace(heart, 20, W-20, 210, 120, 190, green, 5); write('72', 24, 440, 150, green, {weight:600}); write('bpm', 210, 440, 46, faint); }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  return new THREE.MeshPhysicalMaterial({color:'#04070a', emissive:'#ffffff', emissiveMap:texture, emissiveIntensity:1.15, roughness:.2, clearcoat:1, clearcoatRoughness:.07, envMapIntensity:.8});
+}
+
 /* ---------- One hidden renderer draws every picture ---------- */
 let renderer, room, lost = false;
-const shell = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.42, metalness:.04}), glow = new THREE.MeshBasicMaterial({vertexColors:true, toneMapped:false});
+const shell = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.56, metalness:.02}), glow = new THREE.MeshBasicMaterial({vertexColors:true, toneMapped:false});
 function start() {
   if (renderer) return !lost;
   try { renderer = new THREE.WebGLRenderer({alpha:true, antialias:true}); }
@@ -205,11 +258,12 @@ function newScene(shadow) {
   return scene;
 }
 function figure(kind, shadow) {
-  const group = new THREE.Group(), {lit, glow:bright} = model(kind);
+  const group = new THREE.Group(), {lit, glow:bright, glass} = model(kind);
   const add = (geometry, material, y = 0) => { if (!geometry) return; const m = new THREE.Mesh(geometry, material); m.position.y = y; m.castShadow = m.receiveShadow = shadow; group.add(m); };
   const lift = shadow==='floor' && onTable.has(kind) ? .72 : 0;
   if (lift) add(model('table').lit, shell);
   add(lit, shell, lift); add(bright, glow, lift);
+  if (glass) add(glass, model(kind).face ??= screenPicture(kind, model(kind).ratio), lift);
   return group;
 }
 function paint(canvas, scene, camera) {
@@ -251,6 +305,19 @@ export function drawPictures() {
   document.head.append(style);
   document.body.classList.add('art');
   return true;
+}
+
+// One still picture with a clear background.
+export function portrait(kind, turn = .42) {
+  if (!start()) return '';
+  const scene = newScene(true), camera = new THREE.PerspectiveCamera(20, 1, .1, 60), item = figure(kind, true), {centre, radius} = frameOf(item), sun = scene.userData.sun;
+  scene.add(item);
+  sun.target.position.copy(centre); sun.position.copy(centre).add(new THREE.Vector3(2, 5, 4));
+  Object.assign(sun.shadow.camera, {left:-2, right:2, top:2, bottom:-2, far:12});
+  look(camera, centre, radius/Math.sin(10*Math.PI/180)*.98, turn, .13);
+  renderer.setSize(1300, 1300, false);
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
 }
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
